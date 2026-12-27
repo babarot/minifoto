@@ -53,10 +53,10 @@ description = "Run every test but the ones that drive a browser"
 depends = ["test:go", "test:ui"]
 
 [tasks."lint:go"]
-description = "Lint the Go code, and check that the module files and the generated types are up to date"
+description = "Lint the Go code for macOS and for Linux, and check that the module files and the generated types are up to date"
 dir = "backend"
 run = '''
-golangci-lint run ./...
+GOOS=darwin golangci-lint run ./...
 GOOS=linux golangci-lint run ./...
 go mod tidy -diff
 go mod tidy -modfile=tools.mod -diff
@@ -77,9 +77,16 @@ description = "Run every linter"
 depends = ["lint:go", "lint:ui"]
 
 [tasks."vuln:go"]
-description = "Check the Go code and its standard library for known vulnerabilities"
+description = "Check the Go code and its standard library for known vulnerabilities, on macOS and on Linux"
 dir = "backend"
-run = "go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./..."
+# -exec, because GOOS before go run would build govulncheck itself for that
+# system
+run = '''
+for os in darwin linux; do
+  echo "GOOS=$os"
+  go run -exec "env GOOS=$os" golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+done
+'''
 
 [tasks."vuln:ui"]
 description = "Check what the UI depends on, the tools that build it included, for known vulnerabilities"
