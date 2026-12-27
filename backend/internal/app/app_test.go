@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"testing/fstest"
 
 	"github.com/babarot/minifoto/backend/internal/config"
+	"github.com/babarot/minifoto/backend/internal/version"
 )
 
 func TestDirectoriesMustBeGiven(t *testing.T) {
@@ -22,6 +24,32 @@ func TestDirectoriesMustBeGiven(t *testing.T) {
 		if _, err := parse(args, io.Discard); err == nil || !strings.Contains(err.Error(), "give -config-dir") {
 			t.Errorf("%q: got %v", args, err)
 		}
+	}
+}
+
+func TestMainPrintsTheVersion(t *testing.T) {
+	line := "minifoto " + version.String() + "\n"
+	for _, tt := range []struct {
+		name   string
+		args   []string
+		code   int
+		stdout string
+	}{
+		{"alone", []string{"--version"}, 0, line},
+		{"with one dash", []string{"-version"}, 0, line},
+		{"without reading the settings", []string{"-config-dir", "no-such-dir", "-data-dir", "d", "-cache-dir", "c", "--version"}, 0, line},
+		{"with an argument it does not know", []string{"--version", "more"}, 2, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := Main(tt.args, &stdout, &stderr)
+			if code != tt.code || stdout.String() != tt.stdout {
+				t.Errorf("got %d and %q, want %d and %q", code, stdout.String(), tt.code, tt.stdout)
+			}
+			if (stderr.Len() > 0) != (tt.code != 0) {
+				t.Errorf("got %q on stderr", stderr.String())
+			}
+		})
 	}
 }
 

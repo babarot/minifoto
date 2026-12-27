@@ -18,6 +18,7 @@ import (
 
 	"github.com/babarot/minifoto/backend/internal/config"
 	"github.com/babarot/minifoto/backend/internal/server"
+	"github.com/babarot/minifoto/backend/internal/version"
 	"github.com/babarot/minifoto/backend/internal/webui"
 )
 
@@ -40,11 +41,19 @@ type Options struct {
 	Ready func(addr net.Addr)
 }
 
+// errVersion is what parse gives when the version is asked for, as it gives
+// flag.ErrHelp for the help.
+var errVersion = errors.New("the version was asked for")
+
 // Main runs minifoto from the command line, and gives the exit code.
-func Main(args []string, stderr io.Writer) int {
+func Main(args []string, stdout, stderr io.Writer) int {
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 	opts, err := parse(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if errors.Is(err, errVersion) {
+		fmt.Fprintln(stdout, "minifoto", version.String())
 		return 0
 	}
 	if err != nil {
@@ -71,11 +80,15 @@ func parse(args []string, stderr io.Writer) (Options, error) {
 	dir := fl.String("config-dir", "", "directory of config.json, url-token and immich-api-key (required)")
 	data := fl.String("data-dir", "", "directory of what cannot be made again (required)")
 	cache := fl.String("cache-dir", "", "directory of what is made again when lost (required)")
+	ver := fl.Bool("version", false, "print the version and exit")
 	if err := fl.Parse(args); err != nil {
 		return Options{}, err
 	}
 	if fl.NArg() > 0 {
 		return Options{}, fmt.Errorf("unexpected argument %q", fl.Arg(0))
+	}
+	if *ver {
+		return Options{}, errVersion
 	}
 	if *dir == "" || *data == "" || *cache == "" {
 		return Options{}, errors.New("give -config-dir, -data-dir and -cache-dir")

@@ -21,9 +21,10 @@ import (
 // purpose.
 var layers = []layer{
 	{"internal/config", 1, nil},
+	{"internal/version", 1, nil},
 	{"internal/webui", 1, nil},
 	{"internal/server", 3, nil},
-	{"internal/app", 4, []string{"internal/config", "internal/server", "internal/webui"}},
+	{"internal/app", 4, []string{"internal/config", "internal/server", "internal/version", "internal/webui"}},
 	{"internal/e2eserver", 5, []string{"internal/app", "internal/config", "internal/webui"}},
 	{"", 5, []string{"internal/app"}},
 }
@@ -52,7 +53,7 @@ var reach = map[string][]string{
 	"os/signal":     {"internal/app"},
 	"path/filepath": {"internal/config", "internal/e2eserver"},
 	"runtime":       {"internal/server"},
-	"runtime/debug": {"internal/server"},
+	"runtime/debug": {"internal/server", "internal/version"},
 	"syscall":       {"internal/app"},
 }
 
