@@ -28,12 +28,22 @@ type Config struct {
 	// ImmichKey is the API key for Immich. It is sent to Immich and nowhere
 	// else.
 	ImmichKey Secret
+	// ThumbnailVersion is in the URL of every thumbnail, which browsers keep
+	// for a year. Raise it by one after Immich has made all thumbnails again,
+	// so that they are asked for anew. Raised any earlier, browsers keep old
+	// ones under the new URLs. Set back to a number from before, it brings
+	// back the thumbnails of that time.
+	ThumbnailVersion int
 }
 
 type file struct {
-	Listen    string `json:"listen"`
-	ImmichURL string `json:"immich_url"`
+	Listen           string `json:"listen"`
+	ImmichURL        string `json:"immich_url"`
+	ThumbnailVersion int    `json:"thumbnail_version"`
 }
+
+// maxThumbnailVersion has room for a date such as 20310401.
+const maxThumbnailVersion = 999_999_999
 
 // tokenShape asks for at least 128 bits, written in letters and digits
 // that need no escaping in a path.
@@ -60,10 +70,11 @@ func Load(dir string) (Config, error) {
 		return Config{}, err
 	}
 	c := Config{
-		Listen:    f.Listen,
-		ImmichURL: strings.TrimRight(f.ImmichURL, "/"),
-		Token:     NewSecret(token),
-		ImmichKey: NewSecret(key),
+		Listen:           f.Listen,
+		ImmichURL:        strings.TrimRight(f.ImmichURL, "/"),
+		Token:            NewSecret(token),
+		ImmichKey:        NewSecret(key),
+		ThumbnailVersion: f.ThumbnailVersion,
 	}
 	return c, c.Check()
 }
@@ -84,6 +95,9 @@ func (c Config) Check() error {
 	}
 	if c.ImmichKey.Reveal() == "" {
 		return errors.New("immich-api-key: empty")
+	}
+	if c.ThumbnailVersion < 0 || c.ThumbnailVersion > maxThumbnailVersion {
+		return fmt.Errorf("thumbnail_version: want a whole number from 0 to %d", maxThumbnailVersion)
 	}
 	return nil
 }

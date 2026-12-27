@@ -40,6 +40,35 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestThumbnailVersion(t *testing.T) {
+	for _, tt := range []struct {
+		setting string
+		want    int
+		ok      bool
+	}{
+		{"", 0, true},
+		{`, "thumbnail_version": 0`, 0, true},
+		{`, "thumbnail_version": 1`, 1, true},
+		{`, "thumbnail_version": 999999999`, 999999999, true},
+		{`, "thumbnail_version": 1000000000`, 0, false},
+		{`, "thumbnail_version": -1`, 0, false},
+		{`, "thumbnail_version": 1.5`, 0, false},
+		{`, "thumbnail_version": "1"`, 0, false},
+	} {
+		dir := t.TempDir()
+		write(t, dir, "config.json", strings.TrimSuffix(goodFile, "}")+tt.setting+"}", 0o644)
+		write(t, dir, "url-token", goodToken, 0o600)
+		write(t, dir, "immich-api-key", "key", 0o600)
+		got, err := Load(dir)
+		switch {
+		case tt.ok && (err != nil || got.ThumbnailVersion != tt.want):
+			t.Errorf("%q: got %d, %v, want %d", tt.setting, got.ThumbnailVersion, err, tt.want)
+		case !tt.ok && (err == nil || !strings.Contains(err.Error(), "thumbnail_version")):
+			t.Errorf("%q: got %v, want an error with the name of the setting", tt.setting, err)
+		}
+	}
+}
+
 func TestCheckRefuses(t *testing.T) {
 	good := Config{
 		Listen: "127.0.0.1:8030", ImmichURL: "http://localhost:2283",
