@@ -35,3 +35,5 @@ A photo app for a family: a web UI in TypeScript and React, in `frontend/`, and 
 
 - `mise run test`, `mise run lint`, `mise run e2e` and `mise run vuln`.
 - Tests find elements by role and name, not by class. Do not use a stand-in for the DOM, and do not mock modules.
+- A browser test that makes something fail on purpose takes the errors it expects in the console off `problems` itself, and only those.
+- A build in a `git worktree` has no commit in `--version`. To see it, build in an ordinary clone.
