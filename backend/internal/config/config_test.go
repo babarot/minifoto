@@ -40,6 +40,35 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestCheckRefuses(t *testing.T) {
+	good := Config{
+		Listen: "127.0.0.1:8030", ImmichURL: "http://localhost:2283",
+		Token: NewSecret(goodToken), ImmichKey: NewSecret("key"),
+	}
+	if err := good.Check(); err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		change func(*Config)
+		want   string
+	}{
+		"no Immich":        {func(c *Config) { c.ImmichURL = "" }, "immich_url"},
+		"not a URL":        {func(c *Config) { c.ImmichURL = "http://[private" }, "immich_url"},
+		"another protocol": {func(c *Config) { c.ImmichURL = "ftp://private" }, "immich_url"},
+		"no host":          {func(c *Config) { c.ImmichURL = "http://" }, "immich_url"},
+		"a password in it": {func(c *Config) { c.ImmichURL = "http://user:private@localhost" }, "immich_url"},
+		"no API key":       {func(c *Config) { c.ImmichKey = Secret{} }, "immich-api-key"},
+		"an empty API key": {func(c *Config) { c.ImmichKey = NewSecret("") }, "immich-api-key"},
+		"no token":         {func(c *Config) { c.Token = Secret{} }, "url-token"},
+	} {
+		c := good
+		tt.change(&c)
+		if err := c.Check(); err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), "private") {
+			t.Errorf("%s: got %v, want an error with %q", name, err, tt.want)
+		}
+	}
+}
+
 func TestLoadRefuses(t *testing.T) {
 	tests := []struct {
 		name, file, token string

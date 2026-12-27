@@ -55,11 +55,15 @@ func TestMainPrintsTheVersion(t *testing.T) {
 
 func TestRunRefusesUnsafeSettings(t *testing.T) {
 	good := config.NewSecret("test-token-test-token-00")
+	const immich = "http://127.0.0.1:1"
+	key := config.NewSecret("made-up")
 	for name, c := range map[string]config.Config{
-		"no token":      {Listen: "127.0.0.1:0"},
-		"a short token": {Listen: "127.0.0.1:0", Token: config.NewSecret("short")},
-		"every address": {Listen: "0.0.0.0:0", Token: good},
-		"no address":    {Listen: ":0", Token: good},
+		"no token":      {Listen: "127.0.0.1:0", ImmichURL: immich, ImmichKey: key},
+		"a short token": {Listen: "127.0.0.1:0", ImmichURL: immich, ImmichKey: key, Token: config.NewSecret("short")},
+		"every address": {Listen: "0.0.0.0:0", ImmichURL: immich, ImmichKey: key, Token: good},
+		"no address":    {Listen: ":0", ImmichURL: immich, ImmichKey: key, Token: good},
+		"no Immich":     {Listen: "127.0.0.1:0", ImmichKey: key, Token: good},
+		"no API key":    {Listen: "127.0.0.1:0", ImmichURL: immich, Token: good},
 	} {
 		// Over before it starts, so that a server that does start ends
 		ctx, cancel := context.WithCancel(t.Context())
@@ -79,10 +83,15 @@ func TestRunServesUntilDone(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- Run(ctx, Options{
-			Config: config.Config{Listen: "127.0.0.1:0", Token: config.NewSecret(token)},
-			UI:     fstest.MapFS{},
-			Log:    slog.New(slog.DiscardHandler),
-			Ready:  func(a net.Addr) { ready <- a },
+			Config: config.Config{
+				Listen:    "127.0.0.1:0",
+				ImmichURL: "http://127.0.0.1:1",
+				Token:     config.NewSecret(token),
+				ImmichKey: config.NewSecret("made-up"),
+			},
+			UI:    fstest.MapFS{},
+			Log:   slog.New(slog.DiscardHandler),
+			Ready: func(a net.Addr) { ready <- a },
 		})
 	}()
 	select {

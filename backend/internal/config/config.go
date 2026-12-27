@@ -51,10 +51,6 @@ func Load(dir string) (Config, error) {
 	if err := dec.Decode(&f); err != nil {
 		return Config{}, fmt.Errorf("config.json: %w", err)
 	}
-	u, err := url.Parse(f.ImmichURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return Config{}, errors.New("config.json: immich_url: want a URL such as http://localhost:2283")
-	}
 	token, err := secret(dir, "url-token")
 	if err != nil {
 		return Config{}, err
@@ -72,14 +68,22 @@ func Load(dir string) (Config, error) {
 	return c, c.Check()
 }
 
-// Check refuses settings that would let others in. It is apart from Load so
-// that a server given its settings in another way is held to them too.
+// Check refuses settings that would let others in, or that do not tell how to
+// reach Immich. It is apart from Load so that a server given its settings in
+// another way is held to them too.
 func (c Config) Check() error {
 	if err := checkListen(c.Listen); err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
 	if !tokenShape.MatchString(c.Token.Reveal()) {
 		return errors.New("url-token: want 22 or more letters, digits, - or _")
+	}
+	u, err := url.Parse(c.ImmichURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return errors.New("immich_url: want a URL such as http://localhost:2283")
+	}
+	if c.ImmichKey.Reveal() == "" {
+		return errors.New("immich-api-key: empty")
 	}
 	return nil
 }

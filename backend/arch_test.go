@@ -28,7 +28,7 @@ var layers = []layer{
 	{"internal/immichtest", 2, nil},
 	{"internal/server", 3, nil},
 	{"internal/app", 4, []string{"internal/config", "internal/server", "internal/version", "internal/webui"}},
-	{"internal/e2eserver", 5, []string{"internal/app", "internal/config", "internal/webui"}},
+	{"internal/e2eserver", 5, []string{"internal/app", "internal/config", "internal/immichtest", "internal/webui"}},
 	{"", 5, []string{"internal/app"}},
 }
 
