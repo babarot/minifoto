@@ -24,6 +24,7 @@ var layers = []layer{
 	{"internal/photo", 1, nil},
 	{"internal/version", 1, nil},
 	{"internal/webui", 1, nil},
+	{"internal/immich", 2, []string{"internal/config", "internal/photo"}},
 	{"internal/immichtest", 2, nil},
 	{"internal/server", 3, nil},
 	{"internal/app", 4, []string{"internal/config", "internal/server", "internal/version", "internal/webui"}},
@@ -50,8 +51,8 @@ var harmless = []string{
 // in neither fails the test: whether it reaches out is decided when it comes.
 var reach = map[string][]string{
 	"flag":              {"internal/app"},
-	"net":               {"internal/app", "internal/e2eserver"},
-	"net/http":          {"internal/app", "internal/immichtest", "internal/server"},
+	"net":               {"internal/app", "internal/e2eserver", "internal/immich"},
+	"net/http":          {"internal/app", "internal/immich", "internal/immichtest", "internal/server"},
 	"net/http/httptest": {"internal/immichtest"},
 	"os":                {"", "internal/app", "internal/config", "internal/e2eserver"},
 	"os/signal":         {"internal/app"},

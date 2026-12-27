@@ -48,6 +48,9 @@ linters:
       - path: ^internal/app/app\.go$
         linters: [forbidigo]
         text: config\.Load
+      - path: ^internal/immich/transport\.go$
+        linters: [forbidigo]
+        text: http\.Client
       - path: ^main\.go$
         linters: [forbidigo]
         text: app\.Main|os\.Args
