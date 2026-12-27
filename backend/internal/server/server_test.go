@@ -174,6 +174,16 @@ func TestPageKnowsItsPlaceAndBuild(t *testing.T) {
 	}
 }
 
+func TestAnotherUIIsAnotherBuild(t *testing.T) {
+	ui := built()
+	before := get(t, ui, "GET", "/"+token+"/api/status").Header.Get(BuildHeader)
+	// A changed file has another name, which index.html holds
+	ui["index.html"] = &fstest.MapFile{Data: []byte(strings.Replace(string(ui["index.html"].Data), "a.js", "b.js", 1))}
+	if after := get(t, ui, "GET", "/"+token+"/api/status").Header.Get(BuildHeader); after == before {
+		t.Errorf("the build is %q before and after the UI changed", after)
+	}
+}
+
 func TestNotBuilt(t *testing.T) {
 	r := get(t, fstest.MapFS{}, "GET", "/"+token+"/")
 	if r.StatusCode != 404 || !strings.Contains(body(t, r), "mise run build") {
