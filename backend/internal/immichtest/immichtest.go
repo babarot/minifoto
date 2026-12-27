@@ -148,6 +148,14 @@ func (f *Immich) Change(id string, change func(*Photo)) {
 // Trash moves a photo to the trash.
 func (f *Immich) Trash(id string) { f.Change(id, func(p *Photo) { p.Trashed = true }) }
 
+// Delete takes a photo away for good. No search finds it after that.
+func (f *Immich) Delete(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.photos, id)
+	f.sorted = nil
+}
+
 // local is the time on the wall, written as if it were UTC.
 func (p *Photo) local() time.Time { return p.Taken.Add(p.Offset).UTC() }
 
