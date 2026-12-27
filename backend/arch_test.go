@@ -26,6 +26,7 @@ var layers = []layer{
 	{"internal/webui", 1, nil},
 	{"internal/immich", 2, []string{"internal/config", "internal/photo"}},
 	{"internal/immichtest", 2, nil},
+	{"internal/library", 2, []string{"internal/photo"}},
 	{"internal/server", 3, nil},
 	{"internal/app", 4, []string{"internal/config", "internal/server", "internal/version", "internal/webui"}},
 	{"internal/e2eserver", 5, []string{"internal/app", "internal/config", "internal/immichtest", "internal/webui"}},
@@ -42,7 +43,7 @@ type layer struct {
 // use them.
 var harmless = []string{
 	"bytes", "cmp", "context", "crypto/rand", "crypto/sha256", "crypto/subtle", "embed", "encoding/base64",
-	"encoding/hex", "encoding/json", "errors", "fmt", "html", "image", "image/color", "image/jpeg", "io", "io/fs",
+	"encoding/binary", "encoding/hex", "encoding/json", "errors", "fmt", "html", "image", "image/color", "image/jpeg", "io", "io/fs",
 	"log/slog", "math", "math/rand/v2", "net/netip", "net/url", "path", "regexp", "slices", "strconv", "strings",
 	"sync", "time",
 }
