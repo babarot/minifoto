@@ -12,7 +12,7 @@ import (
 )
 
 // layers are the packages and what each may import, from the bottom up. A
-// package imports only packages of lower layers. miniroll is made with the
+// package imports only packages of lower layers. minifoto is made with the
 // standard library alone, and the parts of it that reach outside the process
 // belong to the packages named in reach. Test files are not checked.
 //
@@ -40,7 +40,7 @@ var reach = map[string][]string{
 	"os/exec":  {},
 }
 
-const module = "github.com/babarot/miniroll"
+const module = "github.com/babarot/minifoto/backend"
 
 type goPackage struct {
 	ImportPath string

@@ -11,7 +11,7 @@ export default defineConfig({
   // The build goes where the Go binary embeds it from. The .gitkeep there is
   // put back by mise run ui
   build: {
-    outDir: '../internal/webui/dist',
+    outDir: '../backend/internal/webui/dist',
     emptyOutDir: true,
     // MapLibre alone is this large, and is loaded only with the map
     chunkSizeWarningLimit: 1000,

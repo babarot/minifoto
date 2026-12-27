@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/babarot/miniroll/internal/config"
+	"github.com/babarot/minifoto/backend/internal/config"
 )
 
 func TestDirectoriesMustBeGiven(t *testing.T) {

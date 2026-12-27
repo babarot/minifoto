@@ -95,7 +95,7 @@ func TestPageKnowsItsPlaceAndBuild(t *testing.T) {
 		t.Errorf("the base is not before the script: %s", page)
 	}
 	build := get(t, built(), "GET", "/"+token+"/api/status").Header.Get(BuildHeader)
-	if build == "" || !strings.Contains(page, `<meta name="miniroll-build" content="`+build+`">`) {
+	if build == "" || !strings.Contains(page, `<meta name="minifoto-build" content="`+build+`">`) {
 		t.Errorf("the page does not name the build %q of the API: %s", build, page)
 	}
 }

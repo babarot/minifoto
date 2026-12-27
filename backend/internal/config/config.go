@@ -1,4 +1,4 @@
-// Package config reads the settings and the secrets of miniroll from the
+// Package config reads the settings and the secrets of minifoto from the
 // directory it is given. It knows no default place: a server started for
 // development or a test must never find the files of the real one by itself.
 package config

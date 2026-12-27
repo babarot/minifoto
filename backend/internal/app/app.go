@@ -1,4 +1,4 @@
-// Package app puts miniroll together and runs it.
+// Package app puts minifoto together and runs it.
 package app
 
 import (
@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/babarot/miniroll/internal/config"
-	"github.com/babarot/miniroll/internal/server"
-	"github.com/babarot/miniroll/internal/webui"
+	"github.com/babarot/minifoto/backend/internal/config"
+	"github.com/babarot/minifoto/backend/internal/server"
+	"github.com/babarot/minifoto/backend/internal/webui"
 )
 
 // Dirs are where a server keeps what it writes.
@@ -40,7 +40,7 @@ type Options struct {
 	Ready func(addr net.Addr)
 }
 
-// Main runs miniroll from the command line, and gives the exit code.
+// Main runs minifoto from the command line, and gives the exit code.
 func Main(args []string, stderr io.Writer) int {
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 	opts, err := parse(args, stderr)
@@ -48,7 +48,7 @@ func Main(args []string, stderr io.Writer) int {
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "miniroll:", err)
+		fmt.Fprintln(stderr, "minifoto:", err)
 		return 2
 	}
 	opts.UI, opts.Log = webui.FS(), log
@@ -66,7 +66,7 @@ func Main(args []string, stderr io.Writer) int {
 // parse has no default for a directory on purpose: a server started without
 // thinking of it must not write to the files of the real one.
 func parse(args []string, stderr io.Writer) (Options, error) {
-	fl := flag.NewFlagSet("miniroll", flag.ContinueOnError)
+	fl := flag.NewFlagSet("minifoto", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	dir := fl.String("config-dir", "", "directory of config.json, url-token and immich-api-key (required)")
 	data := fl.String("data-dir", "", "directory of what cannot be made again (required)")

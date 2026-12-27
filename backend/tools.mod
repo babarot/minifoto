@@ -1,4 +1,6 @@
-module github.com/babarot/miniroll
+// The tools of development, apart from go.mod so that what they need is not
+// taken for something the program needs. Used with -modfile=tools.mod.
+module github.com/babarot/minifoto/backend
 
 go 1.26.12
 

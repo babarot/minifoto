@@ -1,7 +1,0 @@
-# The Go types the UI shares, written into ui/src/api/gen by mise run types.
-# mise run lint checks that they are what the Go code says.
-packages:
-  - path: "github.com/babarot/miniroll/internal/server"
-    output_path: "ui/src/api/gen/server.ts"
-    include_files:
-      - "api.go"

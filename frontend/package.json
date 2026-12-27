@@ -1,5 +1,5 @@
 {
-  "name": "miniroll-ui",
+  "name": "minifoto-frontend",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.30.1",

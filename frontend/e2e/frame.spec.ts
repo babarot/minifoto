@@ -19,5 +19,5 @@ test('a page deep in the UI loads again from its own URL', async ({ page, server
 test('without the token there is nothing', async ({ request, server }) => {
   const answer = await request.get(new URL('/', server).href)
   expect(answer.status()).toBe(404)
-  expect(await answer.text()).not.toContain('miniroll')
+  expect(await answer.text()).not.toContain('minifoto')
 })

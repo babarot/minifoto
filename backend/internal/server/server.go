@@ -1,4 +1,4 @@
-// Package server answers the browser: the API of miniroll and the pages of
+// Package server answers the browser: the API of minifoto and the pages of
 // the web UI, all of them under a path that starts with the token.
 package server
 
@@ -18,7 +18,7 @@ import (
 
 // BuildHeader carries the build of the UI in the server, on every answer of
 // the API.
-const BuildHeader = "X-Miniroll-Build"
+const BuildHeader = "X-Minifoto-Build"
 
 const (
 	forever  = "public, max-age=31536000, immutable"
@@ -75,7 +75,7 @@ func intoPage(index []byte, token, build string) ([]byte, error) {
 	if bytes.Count(index, []byte(head)) != 1 {
 		return nil, errors.New("index.html: want one <head>")
 	}
-	add := head + `<base href="/` + html.EscapeString(token) + `/"><meta name="miniroll-build" content="` + build + `">`
+	add := head + `<base href="/` + html.EscapeString(token) + `/"><meta name="minifoto-build" content="` + build + `">`
 	return bytes.Replace(index, []byte(head), []byte(add), 1), nil
 }
 

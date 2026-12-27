@@ -1,7 +1,7 @@
 package server
 
 // The types in this file are what the API answers with. tygo writes them
-// into ui/src/api/gen for the UI (mise run types), so a slice must never be
+// into frontend/src/api/gen for the UI (mise run types), so a slice must never be
 // answered as null: make it, even when it is empty.
 
 // Error is the answer to a request that failed.

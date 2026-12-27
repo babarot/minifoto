@@ -1,4 +1,4 @@
-// Command e2eserver runs miniroll for the tests that drive a browser. It
+// Command e2eserver runs minifoto for the tests that drive a browser. It
 // takes no arguments and reads no environment: its files are in a temporary
 // directory and it listens on this machine only, so that a test cannot reach
 // the real photos whatever it is started with.
@@ -17,9 +17,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/babarot/miniroll/internal/app"
-	"github.com/babarot/miniroll/internal/config"
-	"github.com/babarot/miniroll/internal/webui"
+	"github.com/babarot/minifoto/backend/internal/app"
+	"github.com/babarot/minifoto/backend/internal/config"
+	"github.com/babarot/minifoto/backend/internal/webui"
 )
 
 func main() {
@@ -31,7 +31,7 @@ func main() {
 }
 
 func run(log *slog.Logger) error {
-	dir, err := os.MkdirTemp("", "miniroll-e2e-")
+	dir, err := os.MkdirTemp("", "minifoto-e2e-")
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,7 @@
+# The Go types the UI shares, written into frontend/src/api/gen by mise run types.
+# mise run lint checks that they are what the Go code says.
+packages:
+  - path: "github.com/babarot/minifoto/backend/internal/server"
+    output_path: "../frontend/src/api/gen/server.ts"
+    include_files:
+      - "api.go"
