@@ -15,6 +15,8 @@ async function standBefore(page: Page, server: string) {
     pageBuild: undefined as string | undefined,
     apiBuild: undefined as string | undefined,
     api: 'up' as 'up' | 'unreachable',
+    /** Whether the files of the map are gone, as those of an old UI are. */
+    mapGone: false,
     /** How often the page was opened, and the API asked. */
     opened: 0,
     asked: 0,
@@ -41,6 +43,9 @@ async function standBefore(page: Page, server: string) {
         if (seen.apiBuild === undefined) return route.continue()
         const response = await route.fetch()
         return route.fulfill({ response, headers: { ...response.headers(), 'x-minifoto-build': seen.apiBuild } })
+      }
+      if (seen.mapGone && request.url().startsWith(`${server}assets/MapPage-`)) {
+        return route.fulfill({ status: 404, headers: { 'cache-control': 'no-store' }, body: '404 page not found' })
       }
       return route.continue()
     },
@@ -71,6 +76,10 @@ async function showAndStay(page: Page, seen: Seen) {
   await page.evaluate(() => new Promise((done) => setTimeout(done, 200)))
   expect(seen.opened).toBe(opened)
 }
+
+const notFound = 'console: Failed to load resource: the server responded with a status of 404 (Not Found)'
+/** What Chromium says on the console. WebKit says nothing. */
+const noAnswer = 'console: Failed to load resource: net::ERR_FAILED'
 
 /** Takes the problems a test brings about on purpose out of those that fail it. */
 function leaveOut(problems: string[], expected: string) {
@@ -174,8 +183,7 @@ test('a server out of reach changes nothing, and is asked again', async ({ page,
   seen.api = 'unreachable'
   await page.goto('./')
   await showAndStay(page, seen)
-  // Chromium tells of it on the console, WebKit does not
-  leaveOut(problems, 'console: Failed to load resource: net::ERR_FAILED')
+  leaveOut(problems, noAnswer)
   seen.api = 'up'
   seen.pageBuild = undefined
   await showAndReload(page, seen)
@@ -189,4 +197,48 @@ test('a page that does not know its build, as in development, asks nothing', asy
   await page.evaluate(() => new Promise((done) => setTimeout(done, 200)))
   expect(seen.asked).toBe(0)
   expect(seen.opened).toBe(1)
+})
+
+test('a page whose map is gone since an update loads itself again, and opens it', async ({ page, server, words, problems }) => {
+  const seen = await standBefore(page, server)
+  seen.pageBuild = seen.apiBuild = old
+  await page.goto('collection')
+  seen.pageBuild = seen.apiBuild = undefined
+  seen.mapGone = true
+  seen.onOpen = () => (seen.mapGone = false)
+  await page.getByRole('link', { name: words.map }).click()
+  await expect(page.getByRole('region', { name: words.map }).locator('canvas')).toBeVisible()
+  expect(page.url()).toBe(`${server}map`)
+  expect(seen.opened).toBe(2)
+  await showAndStay(page, seen)
+  leaveOut(problems, notFound)
+})
+
+for (const [name, from] of [
+  ['opened from another page', 'collection'],
+  ['opened by its URL', 'map'],
+] as const) {
+  test(`a map that stays gone loads the page again only once, ${name}`, async ({ page, server, words, problems }) => {
+    const seen = await standBefore(page, server)
+    seen.mapGone = true
+    await page.goto(from)
+    if (from === 'collection') await page.getByRole('link', { name: words.map }).click()
+    await expect.poll(() => seen.asked).toBe(2)
+    await showAndStay(page, seen)
+    expect(seen.opened).toBe(2)
+    leaveOut(problems, notFound)
+  })
+}
+
+test('a map that cannot be loaded without a server leaves the page', async ({ page, server, words, problems }) => {
+  const seen = await standBefore(page, server)
+  await page.goto('collection')
+  seen.mapGone = true
+  seen.api = 'unreachable'
+  await page.getByRole('link', { name: words.map }).click()
+  await expect.poll(() => seen.asked).toBe(1)
+  await showAndStay(page, seen)
+  expect(seen.opened).toBe(1)
+  leaveOut(problems, notFound)
+  leaveOut(problems, noAnswer)
 })

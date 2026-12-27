@@ -1,3 +1,4 @@
+import { useEffect, type ComponentType } from 'react'
 import { pageBuild, serverBuild } from '@/api/build'
 import { noteReload } from '@/stores/reloads'
 
@@ -25,4 +26,28 @@ export function watchBuild() {
     const server = await serverBuild()
     if (server && server !== page && mayReload(server)) location.reload()
   })
+}
+
+/** Stands in for a page that could not be loaded, until the whole UI is loaded again. */
+function Reload() {
+  useEffect(() => location.reload(), [])
+  return null
+}
+
+/**
+ * Loads a page of the UI that is in a file of its own. When that fails, the
+ * file may be gone since an update, so everything is loaded again: at the URL
+ * of that page, which the router has gone to by the time it draws Reload.
+ *
+ * The server is asked first even though its build may be the same. When it
+ * cannot be reached, loading again would lose the page that is still there.
+ */
+export async function orReload(load: () => Promise<{ Component: ComponentType }>): Promise<{ Component: ComponentType }> {
+  try {
+    return await load()
+  } catch (error) {
+    const server = pageBuild() && (await serverBuild())
+    if (server && mayReload(server)) return { Component: Reload }
+    throw error
+  }
 }

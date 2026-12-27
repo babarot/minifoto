@@ -4,6 +4,7 @@ import { basePath } from '@/api/place'
 import { CollectionPage } from '@/pages/CollectionPage'
 import { LibraryPage } from '@/pages/LibraryPage'
 import { Frame } from './Frame'
+import { orReload } from './stale'
 
 const router = createBrowserRouter(
   [
@@ -13,7 +14,7 @@ const router = createBrowserRouter(
         { index: true, element: <LibraryPage /> },
         { path: 'collection', element: <CollectionPage /> },
         // The map is large and seldom opened, so it is loaded when it is
-        { path: 'map', lazy: async () => ({ Component: (await import('@/pages/MapPage')).MapPage }) },
+        { path: 'map', lazy: () => orReload(async () => ({ Component: (await import('@/pages/MapPage')).MapPage })) },
       ],
     },
   ],
