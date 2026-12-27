@@ -21,6 +21,7 @@ import (
 // purpose.
 var layers = []layer{
 	{"internal/config", 1, nil},
+	{"internal/photo", 1, nil},
 	{"internal/version", 1, nil},
 	{"internal/webui", 1, nil},
 	{"internal/server", 3, nil},
