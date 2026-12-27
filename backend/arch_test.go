@@ -27,6 +27,7 @@ var layers = []layer{
 	{"internal/immich", 2, []string{"internal/config", "internal/photo"}},
 	{"internal/immichtest", 2, nil},
 	{"internal/library", 2, []string{"internal/photo"}},
+	{"internal/store", 2, []string{"internal/photo"}},
 	{"internal/server", 3, []string{"internal/photo"}},
 	{"internal/app", 4, []string{"internal/config", "internal/immich", "internal/server", "internal/version", "internal/webui"}},
 	{"internal/e2eserver", 5, []string{"internal/app", "internal/config", "internal/immichtest", "internal/webui"}},
@@ -42,9 +43,9 @@ type layer struct {
 // harmless are the packages that touch nothing outside the process. Any may
 // use them.
 var harmless = []string{
-	"bytes", "cmp", "context", "crypto/rand", "crypto/sha256", "crypto/subtle", "embed", "encoding/base64",
+	"bufio", "bytes", "cmp", "context", "crypto/rand", "crypto/sha256", "crypto/subtle", "embed", "encoding/base64",
 	"encoding/binary", "encoding/hex", "encoding/json", "errors", "fmt", "html", "image", "image/color", "image/jpeg", "io", "io/fs",
-	"log/slog", "math", "math/rand/v2", "net/netip", "net/url", "path", "regexp", "slices", "strconv", "strings",
+	"log/slog", "maps", "math", "math/rand/v2", "net/netip", "net/url", "path", "regexp", "slices", "strconv", "strings",
 	"sync", "time",
 }
 
@@ -55,9 +56,9 @@ var reach = map[string][]string{
 	"net":               {"internal/app", "internal/e2eserver", "internal/immich"},
 	"net/http":          {"internal/app", "internal/immich", "internal/immichtest", "internal/server"},
 	"net/http/httptest": {"internal/immichtest"},
-	"os":                {"", "internal/app", "internal/config", "internal/e2eserver"},
+	"os":                {"", "internal/app", "internal/config", "internal/e2eserver", "internal/store"},
 	"os/signal":         {"internal/app"},
-	"path/filepath":     {"internal/config", "internal/e2eserver"},
+	"path/filepath":     {"internal/config", "internal/e2eserver", "internal/store"},
 	"runtime":           {"internal/server"},
 	"runtime/debug":     {"internal/server", "internal/version"},
 	"syscall":           {"internal/app"},
