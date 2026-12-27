@@ -20,7 +20,7 @@ A photo app for a family: a web UI in TypeScript and React, in `frontend/`, and 
 
 ## The UI
 
-- The folders of `frontend/src` are layers: `app`, `pages`, `features`, `ui`, `grid`, `photos` and `stores`, `api` and `lib`. Each imports only from those after it. `frontend/.oxlintrc.json` checks it; do not turn a rule off to get around it.
+- The folders of `frontend/src` are layers: `app`, `pages`, `features`, `ui`, `grid`, `photos` and `stores`, then `api`, `messages` and `lib`. Each imports only from those after it. The table in `frontend/checks/layers.ts` holds them and what each may use, and `mise run test` checks it. A new folder or package goes into the table first.
 - `grid` and `photos` work without React, because React must not run on every scroll.
 - A value has one owner: `photos` the photos, TanStack Query everything else from the server, `stores` what only this browser knows, the URL what is open.
 - Colors, sizes and times are the variables in `frontend/src/ui/tokens.css`.
