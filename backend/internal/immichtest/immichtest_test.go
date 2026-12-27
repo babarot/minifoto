@@ -325,6 +325,9 @@ func TestSets(t *testing.T) {
 		immichtest.Empty: 0, immichtest.Ordinary: 420, immichtest.Plain: 420, immichtest.Large: 200_000,
 	} {
 		t.Run(string(set), func(t *testing.T) {
+			if named, ok := immichtest.Named(string(set)); !ok || named != set {
+				t.Errorf("Named gives %q, %v", named, ok)
+			}
 			ps, again := immichtest.Photos(set), immichtest.Photos(set)
 			if len(ps) != count {
 				t.Fatalf("%d photos, want %d", len(ps), count)

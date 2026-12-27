@@ -24,16 +24,21 @@ const mapStyle = {
   layers: [{ id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#ff0000' } }],
 }
 
+/** The names of the made-up photos there are, as backend/internal/immichtest has them. */
+type PhotoSet = 'empty' | 'ordinary' | 'plain' | 'large'
+
 /**
  * Tests get a server of their own for each worker, with made-up photos in a
  * temporary directory, and never one from outside: a test must not be able to
  * reach the real photos. Nothing goes out to the internet either.
  */
-export const test = base.extend<{ problems: string[]; words: Messages }, { server: string }>({
+export const test = base.extend<{ problems: string[]; words: Messages }, { photos: PhotoSet; server: string }>({
+  /** The photos of the server. Choose others with test.use. */
+  photos: ['ordinary', { scope: 'worker', option: true }],
   server: [
-    // oxlint-disable-next-line no-empty-pattern -- Playwright wants the pattern
-    async ({}, provide) => {
+    async ({ photos }, provide) => {
       const child = spawn(program, { stdio: ['pipe', 'pipe', 'inherit'], env: {} })
+      child.stdin.write(`${photos}\n`)
       const [line] = (await Promise.race([
         once(createInterface({ input: child.stdout }), 'line'),
         once(child, 'exit').then(() => {

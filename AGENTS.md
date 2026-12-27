@@ -12,7 +12,7 @@ A photo app for a family: a web UI in TypeScript and React, in `frontend/`, and 
 ## Never reach the real photos
 
 - This repository is public, and so is all of its history. Every name, place, date, count and picture in it is made up. Never copy one from a real library, a log or a screenshot, not even to reproduce a bug.
-- Tests use made-up photos and servers they start themselves. `backend/internal/e2eserver` takes no arguments and no settings from the environment, so that it cannot be pointed at a real Immich; keep it so.
+- Tests use made-up photos and servers they start themselves. `backend/internal/e2eserver` takes no arguments and no settings from the environment, so that it cannot be pointed at a real Immich; keep it so. The one thing it is told, on the first line of its standard input, is the name of a set of made-up photos.
 - The server has no default directories. Never add one: a development server must not write to the files of the real one.
 - Never log the token of the URL, the API key, or anything about a photo or a person.
 

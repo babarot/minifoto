@@ -22,6 +22,15 @@ const (
 	Large Set = "large"
 )
 
+// Named gives the set with a name, if there is one.
+func Named(name string) (Set, bool) {
+	switch s := Set(name); s {
+	case Empty, Ordinary, Plain, Large:
+		return s, true
+	}
+	return "", false
+}
+
 // Photos gives the photos of a set. It panics when there is no such set.
 func Photos(s Set) []Photo {
 	switch s {
