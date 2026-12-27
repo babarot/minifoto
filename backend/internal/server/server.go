@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // BuildHeader carries the build of the UI in the server, on every answer of
@@ -31,8 +32,11 @@ const BuildHeader = "X-Minifoto-Build"
 const ChangeHeader = "X-Minifoto"
 
 const (
-	forever  = "private, max-age=31536000, immutable"
-	notBuilt = "The web UI is not built into this binary. Build it with mise run build."
+	forever = "private, max-age=31536000, immutable"
+	// worthCompressing is the size of an answer, in bytes, from which gzip
+	// makes a difference.
+	worthCompressing = 1024
+	notBuilt         = "The web UI is not built into this binary. Build it with mise run build."
 )
 
 // csp lets the UI load from this server, and the map from OpenFreeMap. The
@@ -52,9 +56,11 @@ type Server struct {
 	token string
 	ui    fs.FS
 	index []byte
-	build string
-	log   *slog.Logger
-	api   *http.ServeMux
+	// compressed are the files of ui that are also there in gzip.
+	compressed map[string][]byte
+	build      string
+	log        *slog.Logger
+	api        *http.ServeMux
 	// thumbnailVersion is written as in the URL of a picture.
 	thumbnailVersion string
 
@@ -99,12 +105,15 @@ func New(o Options) (*Server, error) {
 		if s.index, err = intoPage(b, o.Token, s.build); err != nil {
 			return nil, err
 		}
+		if s.compressed, err = compressAssets(o.UI); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
 	}
 	s.api.HandleFunc("GET /status", s.status)
 	s.api.HandleFunc("GET /photo/{id}/thumb", s.picture(o.Pictures.Thumbnail))
 	s.api.HandleFunc("GET /photo/{id}/preview", s.picture(o.Pictures.Preview))
 	s.api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		s.fail(w, http.StatusNotFound, NoSuchAPI)
+		s.fail(w, r, http.StatusNotFound, NoSuchAPI)
 	})
 	return s, nil
 }
@@ -151,11 +160,11 @@ func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request, name string) {
 	h.Set("Content-Security-Policy", apiCSP)
 	// The mux would send api//status on to /status, without the token
 	if path.Clean(name) != name {
-		s.fail(w, http.StatusNotFound, NoSuchAPI)
+		s.fail(w, r, http.StatusNotFound, NoSuchAPI)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(ChangeHeader) == "" {
-		s.fail(w, http.StatusForbidden, NotFromUI)
+		s.fail(w, r, http.StatusForbidden, NotFromUI)
 		return
 	}
 	r2 := r.Clone(r.Context())
@@ -194,6 +203,14 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request, name string) {
 		if st, err := fs.Stat(s.ui, name); err == nil && !st.IsDir() {
 			if strings.HasPrefix(name, "assets/") {
 				h.Set("Cache-Control", forever)
+				h.Set("Vary", "Accept-Encoding")
+				if b, ok := s.compressed[name]; ok && takesGzip(r) {
+					h.Set("Content-Encoding", "gzip")
+					// ServeContent leaves it out for what is compressed
+					h.Set("Content-Length", strconv.Itoa(len(b)))
+					http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(b))
+					return
+				}
 			} else {
 				h.Set("Cache-Control", "no-cache")
 			}
@@ -214,27 +231,41 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", csp)
-	if _, err := w.Write(s.index); err != nil {
-		s.log.Debug("write the page", "error", err)
+	// The error is not logged, as in answer
+	_, _ = w.Write(s.index)
+}
+
+func (s *Server) status(w http.ResponseWriter, r *http.Request) {
+	s.answer(w, r, http.StatusOK, Status{Build: s.build})
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, status int, code FailureCode) {
+	s.answer(w, r, status, Failure{Code: code})
+}
+
+// answer sends v as JSON. Nothing is sent before all of it is made, so that
+// the browser is told the size, and notices when a part is missing: it keeps
+// some answers for a year.
+func (s *Server) answer(w http.ResponseWriter, r *http.Request, status int, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		// A mistake in the program. The log gets no more than its type
+		panic(err)
 	}
-}
-
-func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
-	s.answer(w, http.StatusOK, Status{Build: s.build})
-}
-
-func (s *Server) fail(w http.ResponseWriter, status int, code FailureCode) {
-	s.answer(w, status, Failure{Code: code})
-}
-
-func (s *Server) answer(w http.ResponseWriter, status int, v any) {
+	b = append(b, '\n')
 	h := w.Header()
 	if h.Get("Cache-Control") == "" {
 		h.Set("Cache-Control", "no-store")
 	}
 	h.Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		s.log.Debug("write an answer", "error", err)
+	h.Set("Vary", "Accept-Encoding")
+	if len(b) >= worthCompressing && takesGzip(r) {
+		h.Set("Content-Encoding", "gzip")
+		b = compress(b)
 	}
+	h.Set("Content-Length", strconv.Itoa(len(b)))
+	w.WriteHeader(status)
+	// It fails when the browser has left. The error is not logged, because
+	// it holds the address of the browser
+	_, _ = w.Write(b)
 }

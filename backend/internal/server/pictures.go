@@ -41,21 +41,21 @@ func (s *Server) picture(get func(context.Context, photo.ID) (photo.Image, error
 		case r.Context().Err() != nil:
 			panic(http.ErrAbortHandler)
 		case errors.Is(err, fs.ErrNotExist):
-			s.fail(w, http.StatusNotFound, NoPicture)
+			s.fail(w, r, http.StatusNotFound, NoPicture)
 			return
 		default:
-			s.immichFailed(w, err)
+			s.immichFailed(w, r, err)
 			return
 		}
 		defer func() { _ = img.Body.Close() }()
 		mediaType, _, _ := strings.Cut(img.Type, ";")
 		mediaType = strings.ToLower(strings.TrimSpace(mediaType))
 		if !slices.Contains(pictureTypes, mediaType) {
-			s.immichFailed(w, errors.New("an answer that is not a picture"))
+			s.immichFailed(w, r, errors.New("an answer that is not a picture"))
 			return
 		}
 		if img.Size == 0 {
-			s.immichFailed(w, errors.New("an empty picture"))
+			s.immichFailed(w, r, errors.New("an empty picture"))
 			return
 		}
 
@@ -102,9 +102,9 @@ func (s *Server) mayKeep(v string) bool {
 	return version == s.thumbnailVersion && err == nil && len(b) > 0 && len(b) <= maxThumbhash
 }
 
-func (s *Server) immichFailed(w http.ResponseWriter, err error) {
+func (s *Server) immichFailed(w http.ResponseWriter, r *http.Request, err error) {
 	s.logImmich(err)
-	s.fail(w, http.StatusBadGateway, ImmichFailed)
+	s.fail(w, r, http.StatusBadGateway, ImmichFailed)
 }
 
 // logImmich tells why Immich gave no picture, or with nil, that it gave one.

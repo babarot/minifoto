@@ -47,7 +47,7 @@ type layer struct {
 // harmless are the packages that touch nothing outside the process. Any may
 // use them.
 var harmless = []string{
-	"bufio", "bytes", "cmp", "context", "crypto/rand", "crypto/sha256", "crypto/subtle", "embed", "encoding/base64",
+	"bufio", "bytes", "cmp", "compress/gzip", "context", "crypto/rand", "crypto/sha256", "crypto/subtle", "embed", "encoding/base64",
 	"encoding/binary", "encoding/hex", "encoding/json", "errors", "fmt", "html", "image", "image/color", "image/jpeg", "io", "io/fs",
 	"log/slog", "maps", "math", "math/rand/v2", "net/netip", "net/url", "path", "regexp", "slices", "strconv", "strings",
 	"sync", "sync/atomic", "time",
