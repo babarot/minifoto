@@ -1,0 +1,52 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  test:
+    name: ${{ matrix.task }} (${{ matrix.os }})
+    strategy:
+      # Let every check say what it found
+      fail-fast: false
+      matrix:
+        # lint and vuln look at the code for both systems wherever they run, so
+        # once is enough
+        include:
+          - { task: test, os: ubuntu-latest }
+          - { task: test, os: macos-latest }
+          - { task: e2e, os: ubuntu-latest }
+          - { task: e2e, os: macos-latest }
+          - { task: lint, os: ubuntu-latest }
+          - { task: vuln, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    # Installing WebKit's libraries can take long when the mirror is slow
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # Has mise install the pnpm that frontend/package.json names
+      MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: pnpm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          # The jobs would share one key, and keep only what the first one built
+          cache: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.9.18
+          # From here mise finds package.json as well as mise.toml above it
+          working_directory: frontend
+      - if: matrix.task == 'e2e' && runner.os == 'Linux'
+        run: mise run e2e:system
+      - run: mise run "$TASK"
+        env:
+          TASK: ${{ matrix.task }}

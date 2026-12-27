@@ -103,6 +103,12 @@ depends = ["ui:install"]
 dir = "frontend"
 run = "pnpm exec playwright install chromium webkit"
 
+[tasks."e2e:system"]
+description = "Install the system libraries the browsers of the tests need, on Linux and as root"
+depends = ["ui:install"]
+dir = "frontend"
+run = "pnpm exec playwright install-deps chromium webkit"
+
 [tasks."e2e:server"]
 description = "Build the server the browser tests run against"
 hide = true
