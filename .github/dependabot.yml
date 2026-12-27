@@ -1,0 +1,73 @@
+# Synced from babarot/github-config. Version updates wait 7 days after
+# a release; security updates do not wait. Minor and patch updates come
+# grouped, one pull request for each ecosystem, and each major comes on
+# its own, except for the packages grouped below.
+# Labels are managed by github-config, which deletes the labels it does
+# not define, so every update sets ones it defines. changelog/skip keeps
+# the updates out of the release notes.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    labels:
+      - dependencies
+      - changelog/skip
+    ignore:
+      # Follows the Node major in mise.toml, which is raised by hand
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint supports a TypeScript major well after its release,
+      # so a TypeScript major is a migration taken by hand
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+    groups:
+      # Packages whose majors depend on each other come together, majors
+      # included. Dependabot puts a package in the first group it matches,
+      # so these come before the minor and patch group.
+      vite:
+        patterns: ["vite", "@vitejs/*", "vite-plugin-*"]
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
+      typescript:
+        patterns: ["typescript", "typescript-eslint", "@typescript-eslint/*"]
+      eslint:
+        patterns: ["eslint", "@eslint/*", "@eslint-community/*", "eslint-plugin-*"]
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      tailwindcss:
+        patterns: ["tailwindcss", "@tailwindcss/*"]
+      npm:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    labels:
+      - dependencies
+      - changelog/skip
+    # These workflows are synced from github-config and updated there
+    exclude-paths:
+      - .github/workflows/arbitre.yaml
+      - .github/workflows/pr-labeler.yaml
+      - .github/workflows/regomark.yaml
+    groups:
+      github-actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
