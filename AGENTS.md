@@ -8,15 +8,16 @@ A photo app for a family: a web UI in TypeScript and React, in `frontend/`, and 
 
 ## Never reach the real photos
 
-- Tests use made-up photos and servers they start themselves. `backend/internal/e2eserver` takes no arguments and reads no environment, so that it cannot be pointed at a real Immich; keep it so.
+- Tests use made-up photos and servers they start themselves. `backend/internal/e2eserver` takes no arguments and no settings from the environment, so that it cannot be pointed at a real Immich; keep it so.
 - The server has no default directories. Never add one: a development server must not write to the files of the real one.
 - Never log the token of the URL, the API key, or anything about a photo or a person.
 
 ## The server
 
 - `backend/arch_test.go` holds the layers of the packages and what each may import. A new package goes into the table first. The server uses the standard library alone.
-- A package defines the interfaces it needs, and `backend/internal/app` passes in what fulfills them. Only the entry `main.go` calls reads arguments; everything else is given its settings, logger and clock.
-- The answers of the API are the types in `backend/internal/server/api.go`. After changing one, run `mise run types`. A slice is never answered as null.
+- A package defines the interfaces it needs, and `backend/internal/app` passes in what fulfills them. Arguments are read only by `app.Main`, which `main.go` calls; everything else is given its settings, logger and clock.
+- The answers of the API are the types in `backend/internal/server/api.go`. After changing one, run `mise run types`. What holds for every request to the API is in `serveAPI`, its one way in. A slice is never answered as null.
+- A client for another server gets a transport of its own, without a proxy. The one of `net/http` takes a proxy from the environment, which would be sent the API key, and an `http.Client` that names none uses it. `backend/.golangci.yaml` says how to add one.
 
 ## The UI
 

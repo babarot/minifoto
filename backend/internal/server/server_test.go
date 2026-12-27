@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +61,8 @@ func TestPaths(t *testing.T) {
 		{"a file without a hash in its name", "GET", "/" + token + "/icon.png", 200, "image/png", "no-cache"},
 		{"the API", "GET", "/" + token + "/api/status", 200, json, "no-store"},
 		{"no such API", "GET", "/" + token + "/api/nothing", 404, json, "no-store"},
+		{"an API with a slash too many", "GET", "/" + token + "/api//status", 404, json, "no-store"},
+		{"an API by way of another", "GET", "/" + token + "/api/x/../status", 404, json, "no-store"},
 		{"a post to a page", "POST", "/" + token + "/", 405, text, ""},
 	}
 	for _, tt := range tests {
@@ -78,6 +81,77 @@ func TestPaths(t *testing.T) {
 				t.Errorf("Referrer-Policy %q", got)
 			}
 		})
+	}
+}
+
+func TestAPIAnswersRunNothing(t *testing.T) {
+	for _, path := range []string{"status", "nothing"} {
+		r := get(t, built(), "GET", "/"+token+"/api/"+path)
+		if got := r.Header.Get("Content-Security-Policy"); got != apiCSP {
+			t.Errorf("%s: Content-Security-Policy %q", path, got)
+		}
+	}
+}
+
+func TestChangesNeedTheHeaderOfTheUI(t *testing.T) {
+	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
+		s, err := New(token, built(), slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		reached := false
+		s.api.HandleFunc(method+" /change", func(http.ResponseWriter, *http.Request) { reached = true })
+		r := httptest.NewRequest(method, "/"+token+"/api/change", nil)
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden || reached || !strings.Contains(w.Body.String(), string(NotFromUI)) {
+			t.Errorf("%s without the header: %d, reached: %v", method, w.Code, reached)
+		}
+		r.Header.Set(ChangeHeader, "1")
+		s.ServeHTTP(httptest.NewRecorder(), r)
+		if !reached {
+			t.Errorf("%s with the header does not get there", method)
+		}
+	}
+}
+
+func TestPanicIsLoggedWithoutWhatItHolds(t *testing.T) {
+	var log strings.Builder
+	s, err := New(token, built(), slog.New(slog.NewTextHandler(&log, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.api.HandleFunc("GET /own", func(http.ResponseWriter, *http.Request) { panic("a name of someone") })
+	s.api.HandleFunc("GET /go", func(_ http.ResponseWriter, r *http.Request) { _ = []int{}[len(r.Method)] })
+	s.api.HandleFunc("GET /gone", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	for _, tt := range []struct{ path, want string }{
+		{"own", "panic=string"},
+		{"go", "index out of range"},
+		{"gone", ""},
+	} {
+		log.Reset()
+		func() {
+			defer func() {
+				v := recover()
+				if err, ok := v.(error); !ok || !errors.Is(err, http.ErrAbortHandler) {
+					t.Errorf("%s: went on with %v", tt.path, v)
+				}
+			}()
+			s.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/"+token+"/api/"+tt.path, nil))
+		}()
+		got := log.String()
+		if !strings.Contains(got, tt.want) || (tt.want == "") != (got == "") {
+			t.Errorf("%s: logged %q, want %q in it", tt.path, got, tt.want)
+		}
+		if strings.Contains(got, "someone") || strings.Contains(got, token) {
+			t.Errorf("%s: the log holds what it must not: %s", tt.path, got)
+		}
+	}
+}
+
+func TestNewWantsAToken(t *testing.T) {
+	if _, err := New("", built(), slog.New(slog.DiscardHandler)); err == nil {
+		t.Error("a server without a token was made")
 	}
 }
 

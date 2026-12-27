@@ -9,10 +9,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"path"
+	"runtime"
+	"runtime/debug"
 	"strings"
 )
 
@@ -20,8 +24,12 @@ import (
 // the API.
 const BuildHeader = "X-Minifoto-Build"
 
+// ChangeHeader is on every request of the UI that changes something. Another
+// site can make a browser send a form here, but not a header of its own.
+const ChangeHeader = "X-Minifoto"
+
 const (
-	forever  = "public, max-age=31536000, immutable"
+	forever  = "private, max-age=31536000, immutable"
 	notBuilt = "The web UI is not built into this binary. Build it with mise run build."
 )
 
@@ -32,6 +40,10 @@ const csp = "default-src 'self'; " +
 	"connect-src 'self' https://tiles.openfreemap.org; " +
 	"style-src 'self' 'unsafe-inline'; " +
 	"object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+
+// apiCSP is for the answers of the API. A photo opened by itself is a page of
+// this origin, and an SVG among them could run a script that reads the token.
+const apiCSP = "default-src 'none'; sandbox"
 
 // Server is the handler for every request.
 type Server struct {
@@ -46,6 +58,9 @@ type Server struct {
 // New makes a server for the UI in ui, which may hold no index.html when it
 // was not built.
 func New(token string, ui fs.FS, log *slog.Logger) (*Server, error) {
+	if token == "" {
+		return nil, errors.New("no token: everyone would be let in")
+	}
 	s := &Server{token: token, ui: ui, log: log, api: http.NewServeMux()}
 	b, err := fs.ReadFile(ui, "index.html")
 	switch {
@@ -63,7 +78,7 @@ func New(token string, ui fs.FS, log *slog.Logger) (*Server, error) {
 	}
 	s.api.HandleFunc("GET /status", s.status)
 	s.api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		s.fail(w, http.StatusNotFound, "no such API")
+		s.fail(w, http.StatusNotFound, NoSuchAPI)
 	})
 	return s, nil
 }
@@ -80,6 +95,7 @@ func intoPage(index []byte, token, build string) ([]byte, error) {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer s.logPanic()
 	h := w.Header()
 	// The token is in the URL, so no other site may be told of it
 	h.Set("Referrer-Policy", "no-referrer")
@@ -95,14 +111,48 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/"+s.token+"/", http.StatusPermanentRedirect)
 		return
 	}
-	if path, ok := strings.CutPrefix(rest, "api/"); ok {
-		h.Set(BuildHeader, s.build)
-		r2 := r.Clone(r.Context())
-		r2.URL.Path, r2.URL.RawPath = "/"+path, ""
-		s.api.ServeHTTP(w, r2)
+	if name, ok := strings.CutPrefix(rest, "api/"); ok {
+		s.serveAPI(w, r, "/"+name)
 		return
 	}
 	s.static(w, r, rest)
+}
+
+// serveAPI is the one way into the API, so what holds for all of it is here.
+func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request, name string) {
+	h := w.Header()
+	h.Set(BuildHeader, s.build)
+	h.Set("Content-Security-Policy", apiCSP)
+	// The mux would send api//status on to /status, without the token
+	if path.Clean(name) != name {
+		s.fail(w, http.StatusNotFound, NoSuchAPI)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(ChangeHeader) == "" {
+		s.fail(w, http.StatusForbidden, NotFromUI)
+		return
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.Path, r2.URL.RawPath = name, ""
+	s.api.ServeHTTP(w, r2)
+}
+
+// logPanic tells of a handler that broke, and drops the connection: part of
+// an answer may be out already. What it panicked with is told only when it
+// comes from Go itself, since anything else could hold a name or a path.
+func (s *Server) logPanic() {
+	v := recover()
+	if v == nil {
+		return
+	}
+	if err, ok := v.(error); !ok || !errors.Is(err, http.ErrAbortHandler) {
+		what := fmt.Sprintf("%T", v)
+		if err, ok := v.(runtime.Error); ok {
+			what = err.Error()
+		}
+		s.log.Error("a handler panicked", "panic", what, "stack", string(debug.Stack()))
+	}
+	panic(http.ErrAbortHandler)
 }
 
 // static serves the UI. Safari drops a page in the background and loads it
@@ -147,17 +197,17 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 	s.answer(w, http.StatusOK, Status{Build: s.build})
 }
 
-func (s *Server) fail(w http.ResponseWriter, code int, message string) {
-	s.answer(w, code, Error{Error: message})
+func (s *Server) fail(w http.ResponseWriter, status int, code FailureCode) {
+	s.answer(w, status, Failure{Code: code})
 }
 
-func (s *Server) answer(w http.ResponseWriter, code int, v any) {
+func (s *Server) answer(w http.ResponseWriter, status int, v any) {
 	h := w.Header()
 	if h.Get("Cache-Control") == "" {
 		h.Set("Cache-Control", "no-store")
 	}
 	h.Set("Content-Type", "application/json")
-	w.WriteHeader(code)
+	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		s.log.Debug("write an answer", "error", err)
 	}

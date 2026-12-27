@@ -25,6 +25,24 @@ func TestDirectoriesMustBeGiven(t *testing.T) {
 	}
 }
 
+func TestRunRefusesUnsafeSettings(t *testing.T) {
+	good := config.NewSecret("test-token-test-token-00")
+	for name, c := range map[string]config.Config{
+		"no token":      {Listen: "127.0.0.1:0"},
+		"a short token": {Listen: "127.0.0.1:0", Token: config.NewSecret("short")},
+		"every address": {Listen: "0.0.0.0:0", Token: good},
+		"no address":    {Listen: ":0", Token: good},
+	} {
+		// Over before it starts, so that a server that does start ends
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		err := Run(ctx, Options{Config: c, UI: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler)})
+		if err == nil {
+			t.Errorf("%s: it ran", name)
+		}
+	}
+}
+
 func TestRunServesUntilDone(t *testing.T) {
 	const token = "test-token-test-token-00"
 	ctx, cancel := context.WithCancel(t.Context())
@@ -33,7 +51,7 @@ func TestRunServesUntilDone(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- Run(ctx, Options{
-			Config: config.Config{Listen: "127.0.0.1:0", Token: token},
+			Config: config.Config{Listen: "127.0.0.1:0", Token: config.NewSecret(token)},
 			UI:     fstest.MapFS{},
 			Log:    slog.New(slog.DiscardHandler),
 			Ready:  func(a net.Addr) { ready <- a },

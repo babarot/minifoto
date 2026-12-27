@@ -23,11 +23,11 @@ type Config struct {
 	// ImmichURL is where Immich answers, without a trailing slash.
 	ImmichURL string
 	// Token is the first part of every path. Knowing it is what lets a
-	// browser in, so it is never logged.
-	Token string
-	// ImmichKey is the API key for Immich. It is never logged and never
-	// leaves the server.
-	ImmichKey string
+	// browser in.
+	Token Secret
+	// ImmichKey is the API key for Immich. It is sent to Immich and nowhere
+	// else.
+	ImmichKey Secret
 }
 
 type file struct {
@@ -51,9 +51,6 @@ func Load(dir string) (Config, error) {
 	if err := dec.Decode(&f); err != nil {
 		return Config{}, fmt.Errorf("config.json: %w", err)
 	}
-	if err := checkListen(f.Listen); err != nil {
-		return Config{}, fmt.Errorf("config.json: listen: %w", err)
-	}
 	u, err := url.Parse(f.ImmichURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 		return Config{}, errors.New("config.json: immich_url: want a URL such as http://localhost:2283")
@@ -62,19 +59,29 @@ func Load(dir string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if !tokenShape.MatchString(token) {
-		return Config{}, errors.New("url-token: want 22 or more letters, digits, - or _")
-	}
 	key, err := secret(dir, "immich-api-key")
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{
+	c := Config{
 		Listen:    f.Listen,
 		ImmichURL: strings.TrimRight(f.ImmichURL, "/"),
-		Token:     token,
-		ImmichKey: key,
-	}, nil
+		Token:     NewSecret(token),
+		ImmichKey: NewSecret(key),
+	}
+	return c, c.Check()
+}
+
+// Check refuses settings that would let others in. It is apart from Load so
+// that a server given its settings in another way is held to them too.
+func (c Config) Check() error {
+	if err := checkListen(c.Listen); err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+	if !tokenShape.MatchString(c.Token.Reveal()) {
+		return errors.New("url-token: want 22 or more letters, digits, - or _")
+	}
+	return nil
 }
 
 // checkListen refuses to listen on every address of the machine: the
@@ -84,7 +91,8 @@ func checkListen(s string) error {
 	if err != nil {
 		return errors.New("want an address and a port, such as 127.0.0.1:8030")
 	}
-	if a.Addr().IsUnspecified() {
+	// ::ffff:0.0.0.0 and ::%en0 are every address as well
+	if a.Addr().WithZone("").Unmap().IsUnspecified() {
 		return errors.New("name one address, not all of them")
 	}
 	return nil

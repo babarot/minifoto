@@ -89,7 +89,10 @@ func parse(args []string, stderr io.Writer) (Options, error) {
 
 // Run serves until ctx is done.
 func Run(ctx context.Context, o Options) error {
-	h, err := server.New(o.Config.Token, o.UI, o.Log)
+	if err := o.Config.Check(); err != nil {
+		return err
+	}
+	h, err := server.New(o.Config.Token.Reveal(), o.UI, o.Log)
 	if err != nil {
 		return err
 	}

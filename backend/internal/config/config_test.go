@@ -32,9 +32,11 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "127.0.0.1:8030", ImmichURL: "http://localhost:2283", Token: goodToken, ImmichKey: "key"}
-	if got != want {
-		t.Errorf("got %+v, want %+v", got, want)
+	if got.Listen != "127.0.0.1:8030" || got.ImmichURL != "http://localhost:2283" {
+		t.Errorf("got %+v", got)
+	}
+	if got.Token.Reveal() != goodToken || got.ImmichKey.Reveal() != "key" {
+		t.Error("the secrets are not those of the files")
 	}
 }
 
@@ -45,6 +47,9 @@ func TestLoadRefuses(t *testing.T) {
 		want              string
 	}{
 		{"every address", `{"listen": "0.0.0.0:8030", "immich_url": "http://localhost:2283"}`, goodToken, 0o600, "name one address"},
+		{"every address, of IPv6", `{"listen": "[::]:8030", "immich_url": "http://localhost:2283"}`, goodToken, 0o600, "name one address"},
+		{"every address, of IPv4 in IPv6", `{"listen": "[::ffff:0.0.0.0]:8030", "immich_url": "http://localhost:2283"}`, goodToken, 0o600, "name one address"},
+		{"every address, by a network card", `{"listen": "[::%lo0]:8030", "immich_url": "http://localhost:2283"}`, goodToken, 0o600, "name one address"},
 		{"no address", `{"listen": ":8030", "immich_url": "http://localhost:2283"}`, goodToken, 0o600, "want an address"},
 		{"an unknown setting", `{"lissten": "127.0.0.1:8030"}`, goodToken, 0o600, "unknown field"},
 		{"no Immich", `{"listen": "127.0.0.1:8030"}`, goodToken, 0o600, "immich_url"},

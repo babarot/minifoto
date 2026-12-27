@@ -4,10 +4,22 @@ package server
 // into frontend/src/api/gen for the UI (mise run types), so a slice must never be
 // answered as null: make it, even when it is empty.
 
-// Error is the answer to a request that failed.
-type Error struct {
-	Error string `json:"error"`
+// Failure is the answer to a request that failed. It holds no words for the
+// screen: the UI has them, in the language of the reader.
+type Failure struct {
+	Code FailureCode `json:"code"`
 }
+
+// FailureCode names why a request failed.
+type FailureCode string
+
+// The reasons a request fails.
+const (
+	// NoSuchAPI is for a path or a method the API does not have.
+	NoSuchAPI FailureCode = "no_such_api"
+	// NotFromUI is for a change asked for without the header the UI sends.
+	NotFromUI FailureCode = "not_from_ui"
+)
 
 // Status tells whether the server is up.
 type Status struct {

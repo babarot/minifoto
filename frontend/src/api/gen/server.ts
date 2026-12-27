@@ -4,11 +4,24 @@
 // source: api.go
 
 /**
- * Error is the answer to a request that failed.
+ * Failure is the answer to a request that failed. It holds no words for the
+ * screen: the UI has them, in the language of the reader.
  */
-export interface Error {
-  error: string;
+export interface Failure {
+  code: FailureCode;
 }
+/**
+ * FailureCode names why a request failed.
+ */
+export type FailureCode = string;
+/**
+ * NoSuchAPI is for a path or a method the API does not have.
+ */
+export const NoSuchAPI: FailureCode = "no_such_api";
+/**
+ * NotFromUI is for a change asked for without the header the UI sends.
+ */
+export const NotFromUI: FailureCode = "not_from_ui";
 /**
  * Status tells whether the server is up.
  */
