@@ -1,7 +1,8 @@
 // Command e2eserver runs minifoto for the tests that drive a browser. It
 // takes no arguments and no settings from the environment: its files are in
-// a temporary directory (TMPDIR says where those are) and it listens on this machine only, so that a test cannot reach
-// the real photos whatever it is started with.
+// a temporary directory (TMPDIR says where those are) and it listens on this
+// machine only, so that a test cannot reach the real photos whatever it is
+// started with.
 //
 // It prints {"url": "..."} when it is ready, and ends when its standard
 // input does, so it never outlives the tests.
