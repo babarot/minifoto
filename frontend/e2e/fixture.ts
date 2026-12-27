@@ -54,6 +54,9 @@ export const test = base.extend<{ problems: string[] }, { server: string }>({
       await context.route(
         (url) => url.origin !== origin && url.protocol.startsWith('http'),
         async (route) => {
+          // The address of the page holds the token, so nobody outside may be
+          // told where a request comes from
+          if ((await route.request().allHeaders())['referer']) problems.push(`a referer goes to ${route.request().url()}`)
           if (route.request().url() === 'https://tiles.openfreemap.org/styles/positron') {
             return route.fulfill({ json: mapStyle, headers: { 'access-control-allow-origin': '*' } })
           }

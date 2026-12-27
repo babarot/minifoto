@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -13,8 +14,8 @@ import (
 
 // layers are the packages and what each may import, from the bottom up. A
 // package imports only packages of lower layers. minifoto is made with the
-// standard library alone, and the parts of it that reach outside the process
-// belong to the packages named in reach. Test files are not checked.
+// standard library alone, and what is not in harmless belongs to the packages
+// named in reach. Test files are not checked.
 //
 // A package not in the table fails the test, so a new one is placed here on
 // purpose.
@@ -33,11 +34,26 @@ type layer struct {
 	local []string
 }
 
+// harmless are the packages that touch nothing outside the process. Any may
+// use them.
+var harmless = []string{
+	"bytes", "context", "crypto/rand", "crypto/sha256", "crypto/subtle", "embed", "encoding/hex",
+	"encoding/json", "errors", "fmt", "html", "io", "io/fs", "log/slog", "net/netip", "net/url", "path",
+	"regexp", "strings", "time",
+}
+
+// reach are the other packages in use, and who may import each. One that is
+// in neither fails the test: whether it reaches out is decided when it comes.
 var reach = map[string][]string{
-	"net":      {"internal/app", "internal/e2eserver"},
-	"net/http": {"internal/app", "internal/server"},
-	"os":       {"", "internal/app", "internal/config", "internal/e2eserver"},
-	"os/exec":  {},
+	"flag":          {"internal/app"},
+	"net":           {"internal/app", "internal/e2eserver"},
+	"net/http":      {"internal/app", "internal/server"},
+	"os":            {"", "internal/app", "internal/config", "internal/e2eserver"},
+	"os/signal":     {"internal/app"},
+	"path/filepath": {"internal/config", "internal/e2eserver"},
+	"runtime":       {"internal/server"},
+	"runtime/debug": {"internal/server"},
+	"syscall":       {"internal/app"},
 }
 
 const module = "github.com/babarot/minifoto/backend"
@@ -47,9 +63,13 @@ type goPackage struct {
 	Imports    []string
 }
 
-func listPackages(t *testing.T) []goPackage {
+// listPackages lists what is built for goos: a file for another system is
+// not among the files of this one.
+func listPackages(t *testing.T, goos string) []goPackage {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-json=ImportPath,Imports", "./...").Output()
+	cmd := exec.Command("go", "list", "-json=ImportPath,Imports", "./...")
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "CGO_ENABLED=0")
+	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("go list: %v", err)
 	}
@@ -67,26 +87,65 @@ func listPackages(t *testing.T) []goPackage {
 }
 
 func TestArchitecture(t *testing.T) {
-	for _, p := range listPackages(t) {
-		rel := strings.TrimPrefix(strings.TrimPrefix(p.ImportPath, module), "/")
-		i := slices.IndexFunc(layers, func(l layer) bool { return l.pkg == rel })
-		if i < 0 {
-			t.Errorf("%s is not in the table of layers", p.ImportPath)
+	for _, goos := range []string{"darwin", "linux"} {
+		t.Run(goos, func(t *testing.T) {
+			for _, p := range listPackages(t, goos) {
+				for _, problem := range problems(p) {
+					t.Error(problem)
+				}
+			}
+		})
+	}
+}
+
+func problems(p goPackage) []string {
+	rel := strings.TrimPrefix(strings.TrimPrefix(p.ImportPath, module), "/")
+	i := slices.IndexFunc(layers, func(l layer) bool { return l.pkg == rel })
+	if i < 0 {
+		return []string{p.ImportPath + " is not in the table of layers"}
+	}
+	var found []string
+	say := func(imp, why string) { found = append(found, p.ImportPath+" imports "+imp+", "+why) }
+	for _, imp := range p.Imports {
+		if dep, ok := strings.CutPrefix(imp, module+"/"); ok {
+			if !slices.Contains(layers[i].local, dep) {
+				say(dep, "which the table does not allow it")
+			}
 			continue
 		}
-		for _, imp := range p.Imports {
-			if dep, ok := strings.CutPrefix(imp, module+"/"); ok {
-				if !slices.Contains(layers[i].local, dep) {
-					t.Errorf("%s imports %s, which the table does not allow it", p.ImportPath, dep)
-				}
-				continue
-			}
-			if first, _, _ := strings.Cut(imp, "/"); strings.Contains(first, ".") {
-				t.Errorf("%s imports %s, which is not in the standard library", p.ImportPath, imp)
-			}
-			if who, ok := reach[imp]; ok && !slices.Contains(who, rel) {
-				t.Errorf("%s imports %s, which only %q may", p.ImportPath, imp, who)
-			}
+		if first, _, _ := strings.Cut(imp, "/"); strings.Contains(first, ".") {
+			say(imp, "which is not in the standard library")
+			continue
+		}
+		if slices.Contains(harmless, imp) {
+			continue
+		}
+		if who, ok := reach[imp]; !ok {
+			say(imp, "which is in neither harmless nor reach")
+		} else if !slices.Contains(who, rel) {
+			say(imp, "which only some packages may (see reach)")
+		}
+	}
+	return found
+}
+
+func TestArchitectureFinds(t *testing.T) {
+	for _, tt := range []struct {
+		pkg, imp string
+		found    int
+	}{
+		{"internal/server", "strings", 0},
+		{"internal/server", "net/http", 0},
+		{"internal/server", "os", 1},
+		{"internal/server", "syscall", 1},
+		{"internal/server", "net/http/httputil", 1},
+		{"internal/server", "example.com/x", 1},
+		{"internal/server", module + "/internal/config", 1},
+		{"internal/new", "strings", 1},
+	} {
+		got := problems(goPackage{ImportPath: module + "/" + tt.pkg, Imports: []string{tt.imp}})
+		if len(got) != tt.found {
+			t.Errorf("%s importing %s: found %q, want %d", tt.pkg, tt.imp, got, tt.found)
 		}
 	}
 }

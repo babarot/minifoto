@@ -7,12 +7,32 @@ linters:
     - errcheck
     - unused
     - errorlint
+    - forbidigo
     # - gosec
     - misspell
     - revive
     # - funcorder
     - modernize
   settings:
+    forbidigo:
+      # Packages are told by what they are, not by the name of the import
+      analyze-types: true
+      forbid:
+        - pattern: ^os\.(Getenv|LookupEnv|Environ|ExpandEnv|UserHomeDir|UserConfigDir|UserCacheDir)$
+          msg: Nothing is read from the environment, and there are no default directories
+        - pattern: ^syscall\.(Getenv|Environ)$
+          msg: Nothing is read from the environment, and there are no default directories
+        - pattern: ^os\.Args$
+          msg: Only main.go reads the arguments
+        - pattern: ^http\.(Client|DefaultTransport|DefaultClient|ProxyFromEnvironment|Get|Head|Post|PostForm)$
+          pkg: ^net/http$
+          msg: Unless it is given a transport, it takes a proxy from the environment, which would be sent the API key. Let one file make the client, with a test that its transport has no proxy, and name the file below
+        - pattern: ^config\.Load$
+          pkg: /internal/config$
+          msg: Only the entry the command line uses reads the settings of the real server
+        - pattern: ^app\.Main$
+          pkg: /internal/app$
+          msg: Only main.go reads the arguments. Call app.Run
     errcheck:
       check-type-assertions: true
     misspell:
@@ -22,6 +42,15 @@ linters:
         - name: unexported-return
           disabled: true
   exclusions:
+    rules:
+      - path: _test\.go$
+        linters: [forbidigo]
+      - path: ^internal/app/app\.go$
+        linters: [forbidigo]
+        text: config\.Load
+      - path: ^main\.go$
+        linters: [forbidigo]
+        text: app\.Main|os\.Args
     presets:
       - common-false-positives
       - std-error-handling

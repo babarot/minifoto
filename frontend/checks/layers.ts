@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import { parseSync } from 'vite'
+import { isNode, walk, type Node } from './walk'
 
 type Folder = {
   /** Where it is, from the bottom up. Files import only from lower layers. */
@@ -45,16 +46,6 @@ const names: Record<string, string> = {
   cookie: 'stores',
 }
 
-type Node = { type: string; [key: string]: unknown }
-const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && 'type' in v
-
-function walk(node: Node, visit: (n: Node) => void) {
-  visit(node)
-  for (const child of Object.values(node)) {
-    for (const c of Array.isArray(child) ? child : [child]) if (isNode(c)) walk(c, visit)
-  }
-}
-
 const imports = new Set([
   'ImportDeclaration',
   'ExportNamedDeclaration',
@@ -74,7 +65,7 @@ const partOf = (path: string) => path.split('/')[1]?.split('.')[0]
 export function problems(path: string, code: string): string[] {
   const found: string[] = []
   const [name = ''] = path.split('/')
-  const here = path === start.file ? undefined : path.includes('/') ? folders[name] : undefined
+  const here = path === start.file ? undefined : path.includes('/') && Object.hasOwn(folders, name) ? folders[name] : undefined
   if (path !== start.file && !here) return [`${path}: ${name} is not in the table of folders`]
   if (here?.parts && name === 'features' && path.split('/').length < 3) {
     return [`${path}: a feature is a folder in features`]
@@ -113,6 +104,12 @@ export function problems(path: string, code: string): string[] {
         if (typeof value === 'string') check(value)
         else found.push(`${path}: imports something that is known only when it runs`)
       }
+    }
+    // A worker is named as new URL('./x.ts', import.meta.url)
+    if (n.type === 'NewExpression' && isNode(n['callee']) && n['callee']['name'] === 'URL') {
+      const [file, base] = n['arguments'] as Node[]
+      const of = base?.type === 'MemberExpression' && isNode(base['object']) && base['object'].type === 'MetaProperty'
+      if (of && file?.type === 'Literal') check(String(file['value']))
     }
     // import.meta.glob takes in files without naming them
     if (n.type === 'MemberExpression' && isNode(n['object']) && n['object'].type === 'MetaProperty') {

@@ -57,6 +57,7 @@ description = "Lint the Go code, and check that the module files and the generat
 dir = "backend"
 run = '''
 golangci-lint run ./...
+GOOS=linux golangci-lint run ./...
 go mod tidy -diff
 go mod tidy -modfile=tools.mod -diff
 types=../frontend/src/api/gen/server.ts
