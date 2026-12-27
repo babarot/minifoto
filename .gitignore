@@ -1,1 +1,9 @@
 .DS_Store
+/bin/
+/.dev/
+/coverage.out
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+node_modules/
+/ui/test-results/
+/ui/playwright-report/

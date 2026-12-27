@@ -1,0 +1,393 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "react",
+    "typescript",
+    "import"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "no-console": [
+      "error",
+      {
+        "allow": [
+          "warn",
+          "error"
+        ]
+      }
+    ],
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "localStorage",
+        "message": "Only stores/ keeps things in the browser"
+      },
+      {
+        "name": "sessionStorage",
+        "message": "Only stores/ keeps things in the browser"
+      },
+      {
+        "name": "fetch",
+        "message": "Only api/ talks to the server"
+      }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": [
+              "../**"
+            ],
+            "message": "Import from another folder as @/..., so that the layers can be checked"
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/app/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**"
+                ],
+                "message": "app/ imports only from the layers below it (and from itself as ./)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/pages/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**"
+                ],
+                "message": "pages/ imports only from the layers below it (and from itself as ./)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/features/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**",
+                  "@/features/**"
+                ],
+                "message": "features/ imports only from the layers below it (and from itself as ./)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/ui/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**",
+                  "@/features/**",
+                  "@/ui/**"
+                ],
+                "message": "ui/ imports only from the layers below it (and from itself as ./)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/grid/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**",
+                  "@/features/**",
+                  "@/ui/**",
+                  "@/grid/**"
+                ],
+                "message": "grid/ imports only from the layers below it (and from itself as ./)"
+              },
+              {
+                "group": [
+                  "react",
+                  "react-dom",
+                  "react/*",
+                  "react-dom/*",
+                  "react-router",
+                  "react-router/*"
+                ],
+                "message": "grid/ works without React"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/photos/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**",
+                  "@/features/**",
+                  "@/ui/**",
+                  "@/grid/**",
+                  "@/photos/**",
+                  "@/stores/**"
+                ],
+                "message": "photos/ imports only from the layers below it (and from itself as ./)"
+              },
+              {
+                "group": [
+                  "react",
+                  "react-dom",
+                  "react/*",
+                  "react-dom/*",
+                  "react-router",
+                  "react-router/*"
+                ],
+                "message": "photos/ works without React"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/stores/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**",
+                  "@/features/**",
+                  "@/ui/**",
+                  "@/grid/**",
+                  "@/photos/**",
+                  "@/stores/**"
+                ],
+                "message": "stores/ imports only from the layers below it (and from itself as ./)"
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Only api/ talks to the server"
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/api/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**",
+                  "@/features/**",
+                  "@/ui/**",
+                  "@/grid/**",
+                  "@/photos/**",
+                  "@/stores/**",
+                  "@/api/**",
+                  "@/lib/**"
+                ],
+                "message": "api/ imports only from the layers below it (and from itself as ./)"
+              },
+              {
+                "group": [
+                  "react",
+                  "react-dom",
+                  "react/*",
+                  "react-dom/*",
+                  "react-router",
+                  "react-router/*"
+                ],
+                "message": "api/ works without React"
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "localStorage",
+            "message": "Only stores/ keeps things in the browser"
+          },
+          {
+            "name": "sessionStorage",
+            "message": "Only stores/ keeps things in the browser"
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/lib/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "Import from another folder as @/..., so that the layers can be checked"
+              },
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**",
+                  "@/features/**",
+                  "@/ui/**",
+                  "@/grid/**",
+                  "@/photos/**",
+                  "@/stores/**",
+                  "@/api/**",
+                  "@/lib/**"
+                ],
+                "message": "lib/ imports only from the layers below it (and from itself as ./)"
+              },
+              {
+                "group": [
+                  "react",
+                  "react-dom",
+                  "react/*",
+                  "react-dom/*",
+                  "react-router",
+                  "react-router/*"
+                ],
+                "message": "lib/ works without React"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

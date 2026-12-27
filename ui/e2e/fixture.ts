@@ -1,0 +1,75 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import { test as base, expect } from '@playwright/test'
+
+const program = fileURLToPath(new URL('../../bin/e2eserver', import.meta.url))
+
+/** A map with one layer of its own data, which only MapLibre's worker can cut into tiles. */
+const mapStyle = {
+  version: 8,
+  sources: {
+    land: {
+      type: 'geojson',
+      data: {
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Polygon', coordinates: [[[-179, -80], [179, -80], [179, 80], [-179, 80], [-179, -80]]] },
+      },
+    },
+  },
+  layers: [{ id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#ff0000' } }],
+}
+
+/**
+ * Tests get a server of their own for each worker, with made-up photos in a
+ * temporary directory, and never one from outside: a test must not be able to
+ * reach the real photos. Nothing goes out to the internet either.
+ */
+export const test = base.extend<{ problems: string[] }, { server: string }>({
+  server: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright wants the pattern
+    async ({}, provide) => {
+      const child = spawn(program, { stdio: ['pipe', 'pipe', 'inherit'], env: {} })
+      const [line] = (await Promise.race([
+        once(createInterface({ input: child.stdout }), 'line'),
+        once(child, 'exit').then(() => {
+          throw new Error('e2eserver ended before it was ready')
+        }),
+      ])) as [string]
+      await provide((JSON.parse(line) as { url: string }).url)
+      const exited = once(child, 'exit')
+      child.stdin.end()
+      await exited
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ server }, provide) => provide(server),
+  /** What went wrong in the page. Every test ends by finding none. */
+  problems: [
+    async ({ context, page, server }, provide) => {
+      const problems: string[] = []
+      const origin = new URL(server).origin
+      await context.route(
+        (url) => url.origin !== origin && url.protocol.startsWith('http'),
+        async (route) => {
+          if (route.request().url() === 'https://tiles.openfreemap.org/styles/positron') {
+            return route.fulfill({ json: mapStyle, headers: { 'access-control-allow-origin': '*' } })
+          }
+          problems.push(`request to ${route.request().url()}`)
+          return route.abort()
+        },
+      )
+      page.on('pageerror', (e) => problems.push(`error: ${e.message}`))
+      page.on('console', (m) => {
+        if (m.type() === 'error') problems.push(`console: ${m.text()}`)
+      })
+      await provide(problems)
+      expect(problems).toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+export { expect }

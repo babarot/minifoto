@@ -1,0 +1,30 @@
+.frame {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+}
+
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-m);
+  padding: env(safe-area-inset-top) var(--space-m) 0;
+}
+
+.tabs a {
+  display: grid;
+  place-items: center;
+  min-height: var(--touch);
+  color: var(--color-text-quiet);
+  text-decoration: none;
+}
+
+.tabs a[aria-current='page'] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.page {
+  min-height: 0;
+  overflow-y: auto;
+}

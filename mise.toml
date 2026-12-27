@@ -1,0 +1,88 @@
+# Tasks for developing miniroll: mise tasks lists them, mise run <task> runs
+# one. Go comes from wherever you have it (go.mod sets the minimum), and pnpm
+# is the one ui/package.json names.
+
+[tools]
+golangci-lint = "2.15.0"
+node = "24"
+
+[env]
+# The browsers of the tests stay in ui/node_modules, not in the home directory
+PLAYWRIGHT_BROWSERS_PATH = "0"
+
+[tasks."ui:install"]
+description = "Install what the UI depends on"
+hide = true
+dir = "ui"
+run = "pnpm install --frozen-lockfile --silent"
+
+[tasks.ui]
+description = "Build the web UI into internal/webui/dist, where the binary embeds it from"
+depends = ["ui:install"]
+dir = "ui"
+run = ["pnpm build", "touch ../internal/webui/dist/.gitkeep"]
+
+[tasks.build]
+description = "Build bin/miniroll with the web UI in it"
+depends = ["ui"]
+run = "go build -trimpath -o bin/miniroll ."
+
+[tasks.types]
+description = "Write the UI's TypeScript types again from the Go files tygo.yaml names"
+run = "go tool tygo generate"
+
+[tasks."test:go"]
+description = "Check formatting, and run the Go tests with the race detector"
+run = '''
+test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt: the files above are not formatted"; exit 1; }
+go test -race ./...
+'''
+
+[tasks."test:ui"]
+description = "Check the UI's types, and run its unit tests"
+depends = ["ui:install"]
+dir = "ui"
+run = ["pnpm typecheck", "pnpm test"]
+
+[tasks.test]
+description = "Run every test but the ones that drive a browser"
+depends = ["test:go", "test:ui"]
+
+[tasks."lint:go"]
+description = "Lint the Go code, and check that go.mod, go.sum and the generated types are up to date"
+run = '''
+golangci-lint run ./...
+go mod tidy -diff
+before=$(cat ui/src/api/gen/server.ts)
+go tool tygo generate
+test "$before" = "$(cat ui/src/api/gen/server.ts)" || { echo "ui/src/api/gen was out of date, and is written again: commit it"; exit 1; }
+'''
+
+[tasks."lint:ui"]
+description = "Lint the UI, the direction of its layers included"
+depends = ["ui:install"]
+dir = "ui"
+run = "pnpm lint"
+
+[tasks.lint]
+description = "Run every linter"
+depends = ["lint:go", "lint:ui"]
+
+[tasks.vuln]
+description = "Check the dependencies and the standard library for known vulnerabilities"
+run = ["go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...", "cd ui && pnpm audit --prod"]
+
+[tasks."e2e:browsers"]
+description = "Download the browsers of the tests into ui/node_modules"
+depends = ["ui:install"]
+dir = "ui"
+run = "pnpm exec playwright install chromium webkit"
+
+[tasks.e2e]
+description = "Drive the built UI in Chromium and WebKit, against a server with made-up photos"
+depends = ["ui", "e2e:browsers"]
+run = ["go build -o bin/e2eserver ./internal/e2eserver", "cd ui && pnpm e2e"]
+
+[tasks.clean]
+description = "Remove what the other tasks built"
+run = ["rm -rf bin coverage.out ui/test-results", "find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete"]

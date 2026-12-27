@@ -1,0 +1,32 @@
+# miniroll
+
+A photo app for a family: a web UI in TypeScript and React, and a small Go server between it and Immich. The worst things it can do are to change a photo or an album nobody meant to change, and to let the photos be seen from outside. When in doubt, do nothing and say so.
+
+## Language
+
+- Everything in this repository is in English: code, comments, tests, docs and commit messages. The words on the screen are Japanese.
+
+## Never reach the real photos
+
+- Tests use made-up photos and servers they start themselves. `internal/e2eserver` takes no arguments and reads no environment, so that it cannot be pointed at a real Immich; keep it so.
+- The server has no default directories. Never add one: a development server must not write to the files of the real one.
+- Never log the token of the URL, the API key, or anything about a photo or a person.
+
+## The server
+
+- `arch_test.go` holds the layers of the packages and what each may import. A new package goes into the table first. The server uses the standard library alone.
+- A package defines the interfaces it needs, and `internal/app` passes in what fulfills them. Only the entry `main.go` calls reads arguments; everything else is given its settings, logger and clock.
+- The answers of the API are the types in `internal/server/api.go`. After changing one, run `mise run types`. A slice is never answered as null.
+
+## The UI
+
+- The folders of `ui/src` are layers: `app`, `pages`, `features`, `ui`, `grid`, `photos` and `stores`, `api` and `lib`. Each imports only from those after it. `ui/.oxlintrc.json` checks it; do not turn a rule off to get around it.
+- `grid` and `photos` work without React, because React must not run on every scroll.
+- A value has one owner: `photos` the photos, TanStack Query everything else from the server, `stores` what only this browser knows, the URL what is open.
+- Colors, sizes and times are the variables in `ui/src/ui/tokens.css`.
+- Adding a dependency is the owner's decision. Ask first.
+
+## Checking a change
+
+- `mise run test`, `mise run lint`, `mise run e2e` and `mise run vuln`.
+- Tests find elements by role and name, not by class. Do not use a stand-in for the DOM, and do not mock modules.

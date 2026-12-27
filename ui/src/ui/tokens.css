@@ -1,0 +1,32 @@
+/* Every color, size and time of the UI. Components use these and hold no
+   values of their own. */
+:root {
+  color-scheme: light dark;
+  --color-ground: light-dark(#fff, #000);
+  --color-text: light-dark(#1d1d1f, #f5f5f7);
+  --color-text-quiet: light-dark(#6e6e73, #98989d);
+  --color-accent: light-dark(#0071e3, #0a84ff);
+  --space-s: 8px;
+  --space-m: 16px;
+  --text-m: 1rem;
+  --font: -apple-system, system-ui, sans-serif;
+  /* What a finger can hit */
+  --touch: 44px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-ground);
+  color: var(--color-text);
+  font: var(--text-m) / 1.5 var(--font);
+}
