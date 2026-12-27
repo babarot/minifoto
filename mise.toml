@@ -39,6 +39,9 @@ description = "Check formatting, and run the Go tests with the race detector"
 dir = "backend"
 run = '''
 test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt: the files above are not formatted"; exit 1; }
+# arch_test.go asks go list about the other packages, which the cache of the
+# tests does not see: it would give an old answer after one was added
+go test -count=1 .
 go test -race ./...
 '''
 
