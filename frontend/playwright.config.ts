@@ -7,10 +7,13 @@ export default defineConfig({
   // A test that passes the second time is broken all the same
   retries: 0,
   reporter: 'list',
-  projects: [
-    { name: 'iphone', use: devices['iPhone 15'] },
-    { name: 'android', use: devices['Pixel 7'] },
-    { name: 'mac-safari', use: devices['Desktop Safari'] },
-    { name: 'mac-chrome', use: devices['Desktop Chrome'] },
-  ],
+  // Every test runs in both languages: a word can be too long in one of them
+  projects: Object.entries({
+    iphone: devices['iPhone 15'],
+    android: devices['Pixel 7'],
+    'mac-safari': devices['Desktop Safari'],
+    'mac-chrome': devices['Desktop Chrome'],
+  }).flatMap(([name, device]) =>
+    ['ja-JP', 'en-US'].map((locale) => ({ name: `${name}-${locale.slice(0, 2)}`, use: { ...device, locale } })),
+  ),
 })

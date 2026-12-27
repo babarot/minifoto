@@ -4,7 +4,10 @@ A photo app for a family: a web UI in TypeScript and React, in `frontend/`, and 
 
 ## Language
 
-- Everything in this repository is in English: code, comments, tests, docs and commit messages. The words on the screen are Japanese.
+- Everything in this repository is in English: code, comments, tests, docs and commit messages. The exceptions are below.
+- The words on the screen are in Japanese and English, all of them in `frontend/src/messages`. A new one is added in both languages in the same commit. Dates, numbers and plurals are left to `Intl`.
+- Japanese is only in `frontend/src/messages/ja.ts`, in browser tests of the Japanese screen, and in the table of place names.
+- The server sends no words for the screen. A failure has a code, and the UI has the words for it.
 
 ## Never reach the real photos
 

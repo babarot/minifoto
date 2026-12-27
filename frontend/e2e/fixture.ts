@@ -3,6 +3,8 @@ import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { test as base, expect } from '@playwright/test'
+import type { Messages } from '../src/messages/en'
+import { pickLanguage, wordsOf } from '../src/messages/pick'
 
 const program = fileURLToPath(new URL('../../bin/e2eserver', import.meta.url))
 
@@ -27,7 +29,7 @@ const mapStyle = {
  * temporary directory, and never one from outside: a test must not be able to
  * reach the real photos. Nothing goes out to the internet either.
  */
-export const test = base.extend<{ problems: string[] }, { server: string }>({
+export const test = base.extend<{ problems: string[]; words: Messages }, { server: string }>({
   server: [
     // oxlint-disable-next-line no-empty-pattern -- Playwright wants the pattern
     async ({}, provide) => {
@@ -45,6 +47,8 @@ export const test = base.extend<{ problems: string[] }, { server: string }>({
     },
     { scope: 'worker' },
   ],
+  /** The words on the screen, in the language the test runs in. */
+  words: async ({ locale }, provide) => provide(wordsOf(pickLanguage([locale ?? 'en']))),
   baseURL: async ({ server }, provide) => provide(server),
   /** What went wrong in the page. Every test ends by finding none. */
   problems: [

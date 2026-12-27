@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { words } from '@/messages'
 import styles from './Frame.module.css'
 
 /** What is around every page: the tabs. */
@@ -7,9 +8,9 @@ export function Frame() {
     <div className={styles.frame}>
       <nav className={styles.tabs}>
         <NavLink to="/" end>
-          ライブラリ
+          {words.library}
         </NavLink>
-        <NavLink to="/collection">コレクション</NavLink>
+        <NavLink to="/collection">{words.collections}</NavLink>
       </nav>
       <main className={styles.page}>
         <Outlet />

@@ -1,11 +1,11 @@
 import { expect, test } from './fixture'
 
-test('the map draws, which takes its worker', async ({ page }) => {
+test('the map draws, which takes its worker', async ({ page, words }) => {
   const workers: string[] = []
   page.on('worker', (w) => workers.push(w.url()))
   await page.goto('collection')
-  await page.getByRole('link', { name: '地図' }).click()
-  const map = page.getByRole('region', { name: '地図' })
+  await page.getByRole('link', { name: words.map }).click()
+  const map = page.getByRole('region', { name: words.map })
   await expect(map.locator('canvas')).toBeVisible()
   // The land is red, and is there only once the worker has made its tiles
   await expect(async () => {
