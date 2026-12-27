@@ -3,7 +3,7 @@
 A photo app for a family, in front of [Immich](https://immich.app). Immich keeps the photos, and minifoto is for looking at them and putting them in order: a web UI in TypeScript and React, and a small Go server, built into one binary.
 
 > [!NOTE]
-> It cannot be used yet. It does not read photos from Immich so far, and there is no release.
+> It cannot be used yet, and there is no release. The server reads the list of photos and their pictures from Immich, but the UI does not show them so far.
 
 ## Development
 
