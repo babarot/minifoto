@@ -1,10 +1,7 @@
 package library_test
 
 import (
-	"bytes"
-	"compress/gzip"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -81,52 +78,6 @@ func largeLibrary(tb testing.TB) *library.Library {
 	return l
 }
 
-// packed is the size of a skeleton on its way to the browser.
-func packed(tb testing.TB, bones []library.Bone) int {
-	tb.Helper()
-	type month struct {
-		M string   `json:"m"`
-		V string   `json:"v"`
-		D [][2]int `json:"d"`
-	}
-	var body struct {
-		Months []month `json:"months"`
-		Ratios []byte  `json:"ratios"`
-	}
-	for _, b := range bones {
-		m := month{M: string(b.Month), V: b.Version}
-		for _, d := range b.Days {
-			m.D = append(m.D, [2]int{d.Day, d.Count})
-		}
-		body.Months = append(body.Months, m)
-		body.Ratios = append(body.Ratios, b.Ratios...)
-	}
-	var buf bytes.Buffer
-	z := gzip.NewWriter(&buf)
-	if err := json.NewEncoder(z).Encode(body); err != nil {
-		tb.Fatal(err)
-	}
-	if err := z.Close(); err != nil {
-		tb.Fatal(err)
-	}
-	return buf.Len()
-}
-
-// TestSkeletonOfALargeLibraryIsSmall: the screen reads it each time it opens.
-func TestSkeletonOfALargeLibraryIsSmall(t *testing.T) {
-	bones := largeLibrary(t).Skeleton(view(t, "library"))
-	n := 0
-	for _, b := range bones {
-		n += len(b.Ratios)
-	}
-	equal(t, "photos", n, largeCount)
-	size := packed(t, bones)
-	t.Logf("%d photos in %d months: %d bytes", n, len(bones), size)
-	if size > 125_000 {
-		t.Errorf("the skeleton is %d bytes, want at most 125000", size)
-	}
-}
-
 func BenchmarkReplaceEverything(b *testing.B) {
 	loads := largeLoads()
 	for b.Loop() {
@@ -142,7 +93,6 @@ func BenchmarkSkeleton(b *testing.B) {
 			for b.Loop() {
 				l.Skeleton(v)
 			}
-			b.ReportMetric(float64(packed(b, l.Skeleton(v))), "gzip-bytes")
 		})
 	}
 }

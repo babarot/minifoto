@@ -5,12 +5,10 @@ import (
 	"time"
 
 	"github.com/babarot/minifoto/backend/internal/library"
+	"github.com/babarot/minifoto/backend/internal/server"
 	"github.com/babarot/minifoto/backend/internal/store"
 	"github.com/babarot/minifoto/backend/internal/sync"
 )
-
-// shape names the form in which the server sends a month. There is none yet.
-const shape = "0"
 
 // list is the list of photos, and what keeps it up to date.
 type list struct {
@@ -24,10 +22,14 @@ func newList(o Options, photos sync.Immich) (*list, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &list{library: library.New(shape)}
+	l := &list{library: library.New(server.MonthShape)}
+	after := o.after
+	if after == nil {
+		after = time.After
+	}
 	l.syncer = sync.New(sync.Options{
 		Immich: photos, File: file, Library: l.library, Log: o.Log,
-		Now: time.Now, After: time.After, Every: time.Minute, Whole: 24 * time.Hour,
+		Now: time.Now, After: after, Every: time.Minute, Whole: 24 * time.Hour,
 	})
 	l.syncer.Restore()
 	return l, nil

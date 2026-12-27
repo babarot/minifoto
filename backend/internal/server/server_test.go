@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/babarot/minifoto/backend/internal/library"
 	"github.com/babarot/minifoto/backend/internal/photo"
 )
 
@@ -25,10 +26,14 @@ func built() fstest.MapFS {
 	}
 }
 
-// options are those of a server for ui whose photos have no pictures.
+// options are those of a server for ui with an empty library, whose photos
+// have no pictures.
 func options(ui fstest.MapFS) Options {
 	none := func(context.Context, string, photo.ID) (photo.Image, error) { return photo.Image{}, fs.ErrNotExist }
-	return Options{Token: token, UI: ui, Log: slog.New(slog.DiscardHandler), Pictures: pictures(none)}
+	return Options{
+		Token: token, UI: ui, Log: slog.New(slog.DiscardHandler), Pictures: pictures(none),
+		Library: library.New(MonthShape), Ready: func() bool { return true },
+	}
 }
 
 func get(t *testing.T, ui fstest.MapFS, method, path string) *http.Response {
@@ -161,10 +166,12 @@ func TestPanicIsLoggedWithoutWhatItHolds(t *testing.T) {
 	}
 }
 
-func TestNewWantsATokenAndPictures(t *testing.T) {
+func TestNewWantsWhatItIsMadeOf(t *testing.T) {
 	for name, forget := range map[string]func(*Options){
-		"a token":  func(o *Options) { o.Token = "" },
-		"pictures": func(o *Options) { o.Pictures = nil },
+		"a token":   func(o *Options) { o.Token = "" },
+		"pictures":  func(o *Options) { o.Pictures = nil },
+		"a library": func(o *Options) { o.Library = nil },
+		"a way to know that the library was read": func(o *Options) { o.Ready = nil },
 	} {
 		o := options(built())
 		forget(&o)

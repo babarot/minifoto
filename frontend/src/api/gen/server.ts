@@ -32,6 +32,15 @@ export const NoPicture: FailureCode = "no_picture";
  */
 export const ImmichFailed: FailureCode = "immich_failed";
 /**
+ * NoSuchView is for a name of a view that means nothing.
+ */
+export const NoSuchView: FailureCode = "no_such_view";
+/**
+ * OldVersion is for a month that is not, or no longer, as in the version
+ * asked for. The skeleton has the one to ask for.
+ */
+export const OldVersion: FailureCode = "old_version";
+/**
  * Status tells whether the server is up.
  */
 export interface Status {
@@ -40,4 +49,88 @@ export interface Status {
    * loads itself again.
    */
   build: string;
+}
+/**
+ * Skeleton is what a view has, without the photos themselves. It is enough
+ * to know where every photo goes on the screen.
+ */
+export interface Skeleton {
+  /**
+   * Ready is false as long as the list was never read from Immich. Months
+   * is empty then, which does not mean that there are no photos.
+   */
+  ready: boolean;
+  /**
+   * Pictures goes into the URL of every picture, before the thumbhash.
+   */
+  pictures: string;
+  /**
+   * Months has the latest first, and only those with photos.
+   */
+  months: SkeletonMonth[];
+}
+/** A day of the month, and how many photos in a row were taken on it. */
+export type DayCount = [day: number, count: number];
+
+/**
+ * SkeletonMonth is a month of a Skeleton.
+ */
+export interface SkeletonMonth {
+  /**
+   * Month is a name such as 2031-04. The recently added are in the month
+   * they were added, not the one they were taken in.
+   */
+  month: string;
+  /**
+   * Version is to be asked for with the month.
+   */
+  version: string;
+  /**
+   * Days are the days of the month, each with its number of photos, in the
+   * order of the photos. The recently added have none.
+   */
+  days: DayCount[];
+  /**
+   * Ratios has one byte for each photo, in base64, and its length is how
+   * many there are. The byte b stands for the width divided by the height,
+   * as 2 ** ((b - 128) / 64). Photos are laid out by this number alone.
+   */
+  ratios: string;
+}
+/**
+ * MonthShape names the form of Month and the meaning of what is in it. It is
+ * part of every version, so give it another name when either changes: a
+ * browser keeps a month for a year, and must not give one in the old form to
+ * a UI that reads the new one.
+ */
+export const MonthShape = "1";
+/**
+ * Month has the photos of a month in a view. Every list has one entry for
+ * each photo, in the same order as in the Skeleton.
+ */
+export interface Month {
+  ids: string[];
+  /**
+   * Taken is what a clock on the wall showed, in milliseconds since 1970
+   * as if it were UTC. Format it in UTC.
+   */
+  taken: number /* int64 */[];
+  /**
+   * Ratios are the exact ones, for a photo shown by itself.
+   */
+  ratios: number /* float64 */[];
+  /**
+   * Thumbhashes are in base64, and empty until the pictures are made.
+   */
+  thumbhashes: string[];
+  loved: boolean[];
+  videos: boolean[];
+  /**
+   * Lengths are those of the videos in milliseconds, or 0 when not known.
+   */
+  lengths: number /* int64 */[];
+  /**
+   * Cities are named as Immich does, and empty where there is none.
+   */
+  cities: string[];
 }

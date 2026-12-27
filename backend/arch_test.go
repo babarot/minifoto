@@ -28,7 +28,7 @@ var layers = []layer{
 	{"internal/immichtest", 2, nil},
 	{"internal/library", 2, []string{"internal/photo"}},
 	{"internal/store", 2, []string{"internal/photo"}},
-	{"internal/server", 3, []string{"internal/photo"}},
+	{"internal/server", 3, []string{"internal/library", "internal/photo"}},
 	{"internal/sync", 3, []string{"internal/library", "internal/photo"}},
 	{"internal/app", 4, []string{
 		"internal/config", "internal/immich", "internal/library", "internal/server", "internal/store", "internal/sync", "internal/version",

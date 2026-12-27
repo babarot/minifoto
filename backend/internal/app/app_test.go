@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"image/jpeg"
 	"io"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/babarot/minifoto/backend/internal/config"
 	immichclient "github.com/babarot/minifoto/backend/internal/immich"
 	"github.com/babarot/minifoto/backend/internal/immichtest"
+	"github.com/babarot/minifoto/backend/internal/server"
 	"github.com/babarot/minifoto/backend/internal/version"
 )
 
@@ -139,44 +142,47 @@ func TestRunServesUntilDone(t *testing.T) {
 	}
 }
 
-// run runs minifoto in front of an Immich until the test ends, and gives the
-// URL of its API.
-func run(t *testing.T, immich *immichtest.Immich, key string) string {
+// start runs minifoto, and gives the URL of its API and what ends it. The
+// test ends it if nothing else does.
+func start(t *testing.T, o Options) (api string, stop func()) {
 	t.Helper()
 	const token = "test-token-test-token-00"
-	cache := t.TempDir()
+	o.Config.Listen, o.Config.Token = "127.0.0.1:0", config.NewSecret(token)
+	o.UI = fstest.MapFS{}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ready, done := make(chan net.Addr, 1), make(chan error, 1)
-	go func() {
-		done <- Run(ctx, Options{
-			Config: config.Config{
-				Listen:           "127.0.0.1:0",
-				ImmichURL:        immich.URL(),
-				Token:            config.NewSecret(token),
-				ImmichKey:        config.NewSecret(key),
-				ThumbnailVersion: 3,
-			},
-			Dirs:  Dirs{Cache: cache},
-			UI:    fstest.MapFS{},
-			Log:   slog.New(slog.DiscardHandler),
-			Ready: func(a net.Addr) { ready <- a },
-		})
-	}()
+	o.Ready = func(a net.Addr) { ready <- a }
+	go func() { done <- Run(ctx, o) }()
 	select {
 	case err := <-done:
 		cancel()
 		t.Fatal(err)
-		return ""
+		return "", nil
 	case a := <-ready:
-		t.Cleanup(func() {
+		stop = sync.OnceFunc(func() {
 			http.DefaultClient.CloseIdleConnections()
 			cancel()
 			if err := <-done; err != nil {
 				t.Error(err)
 			}
 		})
-		return "http://" + a.String() + "/" + token + "/api/"
+		t.Cleanup(stop)
+		return "http://" + a.String() + "/" + token + "/api/", stop
 	}
+}
+
+// run runs minifoto in front of an Immich until the test ends, and gives the
+// URL of its API.
+func run(t *testing.T, immich *immichtest.Immich, key string) string {
+	t.Helper()
+	api, _ := start(t, Options{
+		Config: config.Config{ImmichURL: immich.URL(), ImmichKey: config.NewSecret(key), ThumbnailVersion: 3},
+		Dirs:   Dirs{Cache: t.TempDir()},
+	})
+	return api
 }
 
 func TestPicturesOfImmich(t *testing.T) {
@@ -288,5 +294,140 @@ func TestTheListIsKept(t *testing.T) {
 	}
 	if want := len(immichtest.Photos(immichtest.Ordinary)); !l.syncer.Ready() || photos != want {
 		t.Errorf("%d photos without Immich, want %d", photos, want)
+	}
+}
+
+// fetch gives the status and the body of an answer.
+func fetch(t *testing.T, at string) (int, []byte) {
+	t.Helper()
+	r, err := http.Get(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Body.Close() }()
+	b, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.StatusCode, b
+}
+
+// skeleton waits until the one of the library is as it should be.
+func skeleton(t *testing.T, api string, good func(server.Skeleton) bool) server.Skeleton {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		code, b := fetch(t, api+"view/library")
+		var s server.Skeleton
+		if err := json.Unmarshal(b, &s); err != nil || code != http.StatusOK {
+			t.Fatalf("%d, %v", code, err)
+		}
+		if good(s) {
+			return s
+		}
+		if time.Now().After(end) {
+			t.Fatal("the skeleton does not become what it should be")
+		}
+	}
+}
+
+func isReady(s server.Skeleton) bool { return s.Ready }
+
+func monthURL(api string, m server.SkeletonMonth) string {
+	return api + "view/library/" + m.Month + "?v=" + m.Version
+}
+
+func TestAChangeInImmichIsSeen(t *testing.T) {
+	const id = "00000001-0000-4000-8000-000000000001"
+	taken := time.Date(2031, 4, 5, 12, 0, 0, 0, time.UTC)
+	immich := immichtest.Start(immichtest.Options{Photos: []immichtest.Photo{
+		{ID: id, FileName: "made-up-name.jpg", Taken: taken, Added: taken, Updated: taken, Width: 3000, Height: 2000},
+	}})
+	defer immich.Close()
+	look := make(chan time.Time)
+	var log bytes.Buffer
+	api, stop := start(t, Options{
+		Config: config.Config{ImmichURL: immich.URL(), ImmichKey: config.NewSecret(immichtest.Key)},
+		Dirs:   Dirs{Cache: t.TempDir()},
+		Log:    slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		after:  func(time.Duration) <-chan time.Time { return look },
+	})
+	before := skeleton(t, api, isReady).Months[0]
+	loved := func(at server.SkeletonMonth, code int) bool {
+		t.Helper()
+		got, b := fetch(t, monthURL(api, at))
+		if got != code {
+			t.Fatalf("%d, want %d", got, code)
+		}
+		var m server.Month
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		return code == http.StatusOK && m.Loved[0]
+	}
+	if loved(before, 200) {
+		t.Error("loved before it was")
+	}
+
+	immich.Change(id, func(p *immichtest.Photo) { p.Favorite = true })
+	look <- time.Now()
+	after := skeleton(t, api, func(s server.Skeleton) bool { return s.Months[0].Version != before.Version }).Months[0]
+	if !loved(after, 200) {
+		t.Error("not loved after it was")
+	}
+	loved(before, 409)
+
+	stop()
+	for _, secret := range []string{id, "2031", "view", "test-token", immichtest.Key} {
+		if strings.Contains(log.String(), secret) {
+			t.Errorf("the log has %q in it: %s", secret, &log)
+		}
+	}
+}
+
+func TestTheListIsServedWithoutImmich(t *testing.T) {
+	immich := immichtest.Start(immichtest.Options{Photos: immichtest.Photos(immichtest.Ordinary)})
+	defer immich.Close()
+	o := Options{
+		Config: config.Config{ImmichURL: immich.URL(), ImmichKey: config.NewSecret(immichtest.Key)},
+		Dirs:   Dirs{Cache: t.TempDir()},
+	}
+	// all is every answer there is
+	all := func(api string) map[string]string {
+		found := map[string]string{}
+		_, b := fetch(t, api+"view/library")
+		found["skeleton"] = string(b)
+		for _, m := range skeleton(t, api, isReady).Months {
+			code, b := fetch(t, monthURL(api, m))
+			if code != http.StatusOK {
+				t.Errorf("a month: %d", code)
+			}
+			found[m.Month] = string(b)
+		}
+		return found
+	}
+	api, stop := start(t, o)
+	skeleton(t, api, isReady)
+	want := all(api)
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(o.Dirs.Cache, "library", "photos.jsonl")); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the list is not written")
+		}
+	}
+	stop()
+
+	immich.Stop()
+	api, _ = start(t, o)
+	if got := all(api); len(want) < 2 || !maps.Equal(got, want) {
+		t.Errorf("%d answers without Immich that differ from the %d with it", len(got), len(want))
+	}
+
+	// Without a file either, it does not say that there are no photos
+	o.Dirs.Cache = t.TempDir()
+	api, _ = start(t, o)
+	if got := skeleton(t, api, func(server.Skeleton) bool { return true }); got.Ready {
+		t.Error("ready without having read anything")
 	}
 }

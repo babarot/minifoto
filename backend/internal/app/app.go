@@ -40,6 +40,9 @@ type Options struct {
 	Log    *slog.Logger
 	// Ready is called with the address the server listens on.
 	Ready func(addr net.Addr)
+	// after is how the list waits until it looks for changes again. It is
+	// time.After if nothing is given, and is for tests, which cannot wait.
+	after func(time.Duration) <-chan time.Time
 }
 
 // errVersion is what parse gives when the version is asked for, as it gives
@@ -120,6 +123,8 @@ func Run(ctx context.Context, o Options) error {
 		Log:              o.Log,
 		Pictures:         photos,
 		ThumbnailVersion: o.Config.ThumbnailVersion,
+		Library:          list.library,
+		Ready:            list.syncer.Ready,
 	})
 	if err != nil {
 		return err
