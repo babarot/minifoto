@@ -1,13 +1,17 @@
 package server
 
 import (
+	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/babarot/minifoto/backend/internal/photo"
 )
 
 const token = "test-token-test-token-00"
@@ -21,9 +25,15 @@ func built() fstest.MapFS {
 	}
 }
 
+// options are those of a server for ui whose photos have no pictures.
+func options(ui fstest.MapFS) Options {
+	none := func(context.Context, string, photo.ID) (photo.Image, error) { return photo.Image{}, fs.ErrNotExist }
+	return Options{Token: token, UI: ui, Log: slog.New(slog.DiscardHandler), Pictures: pictures(none)}
+}
+
 func get(t *testing.T, ui fstest.MapFS, method, path string) *http.Response {
 	t.Helper()
-	s, err := New(token, ui, slog.New(slog.DiscardHandler))
+	s, err := New(options(ui))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +105,7 @@ func TestAPIAnswersRunNothing(t *testing.T) {
 
 func TestChangesNeedTheHeaderOfTheUI(t *testing.T) {
 	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
-		s, err := New(token, built(), slog.New(slog.DiscardHandler))
+		s, err := New(options(built()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +127,9 @@ func TestChangesNeedTheHeaderOfTheUI(t *testing.T) {
 
 func TestPanicIsLoggedWithoutWhatItHolds(t *testing.T) {
 	var log strings.Builder
-	s, err := New(token, built(), slog.New(slog.NewTextHandler(&log, nil)))
+	o := options(built())
+	o.Log = slog.New(slog.NewTextHandler(&log, nil))
+	s, err := New(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,9 +161,16 @@ func TestPanicIsLoggedWithoutWhatItHolds(t *testing.T) {
 	}
 }
 
-func TestNewWantsAToken(t *testing.T) {
-	if _, err := New("", built(), slog.New(slog.DiscardHandler)); err == nil {
-		t.Error("a server without a token was made")
+func TestNewWantsATokenAndPictures(t *testing.T) {
+	for name, forget := range map[string]func(*Options){
+		"a token":  func(o *Options) { o.Token = "" },
+		"pictures": func(o *Options) { o.Pictures = nil },
+	} {
+		o := options(built())
+		forget(&o)
+		if _, err := New(o); err == nil {
+			t.Errorf("a server without %s was made", name)
+		}
 	}
 }
 

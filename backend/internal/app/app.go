@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/babarot/minifoto/backend/internal/config"
+	"github.com/babarot/minifoto/backend/internal/immich"
 	"github.com/babarot/minifoto/backend/internal/server"
 	"github.com/babarot/minifoto/backend/internal/version"
 	"github.com/babarot/minifoto/backend/internal/webui"
@@ -105,7 +106,17 @@ func Run(ctx context.Context, o Options) error {
 	if err := o.Config.Check(); err != nil {
 		return err
 	}
-	h, err := server.New(o.Config.Token.Reveal(), o.UI, o.Log)
+	photos, err := immich.New(o.Config.ImmichURL, o.Config.ImmichKey)
+	if err != nil {
+		return err
+	}
+	h, err := server.New(server.Options{
+		Token:            o.Config.Token.Reveal(),
+		UI:               o.UI,
+		Log:              o.Log,
+		Pictures:         photos,
+		ThumbnailVersion: o.Config.ThumbnailVersion,
+	})
 	if err != nil {
 		return err
 	}

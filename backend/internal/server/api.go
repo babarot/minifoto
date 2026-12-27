@@ -19,6 +19,11 @@ const (
 	NoSuchAPI FailureCode = "no_such_api"
 	// NotFromUI is for a change asked for without the header the UI sends.
 	NotFromUI FailureCode = "not_from_ui"
+	// NoPicture is for a picture that is not made yet, or a photo that is
+	// not there.
+	NoPicture FailureCode = "no_picture"
+	// ImmichFailed is for what Immich did not give, as when it is down.
+	ImmichFailed FailureCode = "immich_failed"
 )
 
 // Status tells whether the server is up.

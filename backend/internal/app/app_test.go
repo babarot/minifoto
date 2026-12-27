@@ -3,15 +3,19 @@ package app
 import (
 	"bytes"
 	"context"
+	"image/jpeg"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/babarot/minifoto/backend/internal/config"
+	"github.com/babarot/minifoto/backend/internal/immichtest"
 	"github.com/babarot/minifoto/backend/internal/version"
 )
 
@@ -112,4 +116,100 @@ func TestRunServesUntilDone(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
+}
+
+// run runs minifoto in front of an Immich until the test ends, and gives the
+// URL of its API.
+func run(t *testing.T, immich *immichtest.Immich, key string) string {
+	t.Helper()
+	const token = "test-token-test-token-00"
+	ctx, cancel := context.WithCancel(context.Background())
+	ready, done := make(chan net.Addr, 1), make(chan error, 1)
+	go func() {
+		done <- Run(ctx, Options{
+			Config: config.Config{
+				Listen:           "127.0.0.1:0",
+				ImmichURL:        immich.URL(),
+				Token:            config.NewSecret(token),
+				ImmichKey:        config.NewSecret(key),
+				ThumbnailVersion: 3,
+			},
+			UI:    fstest.MapFS{},
+			Log:   slog.New(slog.DiscardHandler),
+			Ready: func(a net.Addr) { ready <- a },
+		})
+	}()
+	select {
+	case err := <-done:
+		cancel()
+		t.Fatal(err)
+		return ""
+	case a := <-ready:
+		t.Cleanup(func() {
+			http.DefaultClient.CloseIdleConnections()
+			cancel()
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		})
+		return "http://" + a.String() + "/" + token + "/api/"
+	}
+}
+
+func TestPicturesOfImmich(t *testing.T) {
+	const id = "00000001-0000-4000-8000-000000000001"
+	immich := immichtest.Start(immichtest.Options{Photos: []immichtest.Photo{
+		{ID: id, FileName: "made-up-name.jpg", Width: 3000, Height: 2000, NoThumbnail: true},
+	}})
+	defer immich.Close()
+	fetch := func(at string) (*http.Response, []byte) {
+		t.Helper()
+		r, err := http.Get(at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(r.Body)
+		_ = r.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, b
+	}
+	api := run(t, immich, immichtest.Key) + "photo/" + id + "/"
+	const v = "?v=3-AQIDBAU%3D"
+	want := func(when, at string, code int, cache string) []byte {
+		t.Helper()
+		r, b := fetch(at)
+		if got := r.Header.Get("Cache-Control"); r.StatusCode != code || got != cache {
+			t.Errorf("%s: %d with %q, want %d with %q", when, r.StatusCode, got, code, cache)
+		}
+		return b
+	}
+	const forever = "private, max-age=31536000, immutable"
+
+	want("before the pictures are made", api+"thumb"+v, 404, "no-store")
+	immich.Change(id, func(p *immichtest.Photo) { p.NoThumbnail = false })
+	for size, width := range map[string]int{"thumb": 375, "preview": 1440} {
+		b := want(size, api+size+v, 200, forever)
+		if d, err := jpeg.DecodeConfig(bytes.NewReader(b)); err != nil || d.Width != width {
+			t.Errorf("%s: a width of %d, %v, want %d", size, d.Width, err, width)
+		}
+	}
+	want("with another version", api+"thumb?v=2-AQIDBAU%3D", 200, "no-store")
+
+	// Immich sends the name of the file along
+	r, _ := fetch(api + "thumb" + v)
+	names := slices.Sorted(maps.Keys(r.Header))
+	if known := []string{
+		"Cache-Control", "Content-Length", "Content-Security-Policy", "Content-Type", "Date",
+		"Referrer-Policy", "X-Content-Type-Options", "X-Minifoto-Build",
+	}; !slices.Equal(names, known) {
+		t.Errorf("headers %q, want %q", names, known)
+	}
+
+	immich.Stop()
+	want("while Immich is down", api+"thumb"+v, 502, "no-store")
+	immich.Resume()
+	want("when Immich is back", api+"thumb"+v, 200, forever)
+	want("with a key Immich refuses", run(t, immich, "another")+"photo/"+id+"/thumb"+v, 502, "no-store")
 }

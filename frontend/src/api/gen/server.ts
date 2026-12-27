@@ -23,6 +23,15 @@ export const NoSuchAPI: FailureCode = "no_such_api";
  */
 export const NotFromUI: FailureCode = "not_from_ui";
 /**
+ * NoPicture is for a picture that is not made yet, or a photo that is
+ * not there.
+ */
+export const NoPicture: FailureCode = "no_picture";
+/**
+ * ImmichFailed is for what Immich did not give, as when it is down.
+ */
+export const ImmichFailed: FailureCode = "immich_failed";
+/**
  * Status tells whether the server is up.
  */
 export interface Status {

@@ -17,7 +17,9 @@ import (
 	"path"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
+	"sync"
 )
 
 // BuildHeader carries the build of the UI in the server, on every answer of
@@ -53,16 +55,38 @@ type Server struct {
 	build string
 	log   *slog.Logger
 	api   *http.ServeMux
+	// thumbnailVersion is written as in the URL of a picture.
+	thumbnailVersion string
+
+	mu sync.Mutex
+	// lastFailure is why Immich gave no picture the last time, or empty.
+	lastFailure string
 }
 
-// New makes a server for the UI in ui, which may hold no index.html when it
-// was not built.
-func New(token string, ui fs.FS, log *slog.Logger) (*Server, error) {
-	if token == "" {
+// Options are what a Server is made of.
+type Options struct {
+	Token string
+	// UI may hold no index.html when it was not built.
+	UI       fs.FS
+	Log      *slog.Logger
+	Pictures Pictures
+	// ThumbnailVersion is in the URL of every picture a browser keeps.
+	ThumbnailVersion int
+}
+
+// New makes a server.
+func New(o Options) (*Server, error) {
+	if o.Token == "" {
 		return nil, errors.New("no token: everyone would be let in")
 	}
-	s := &Server{token: token, ui: ui, log: log, api: http.NewServeMux()}
-	b, err := fs.ReadFile(ui, "index.html")
+	if o.Pictures == nil {
+		return nil, errors.New("nothing to get pictures from")
+	}
+	s := &Server{
+		token: o.Token, ui: o.UI, log: o.Log, api: http.NewServeMux(),
+		thumbnailVersion: strconv.Itoa(o.ThumbnailVersion),
+	}
+	b, err := fs.ReadFile(o.UI, "index.html")
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
@@ -72,11 +96,13 @@ func New(token string, ui fs.FS, log *slog.Logger) (*Server, error) {
 		// files, so the build is known by index.html alone
 		sum := sha256.Sum256(b)
 		s.build = hex.EncodeToString(sum[:8])
-		if s.index, err = intoPage(b, token, s.build); err != nil {
+		if s.index, err = intoPage(b, o.Token, s.build); err != nil {
 			return nil, err
 		}
 	}
 	s.api.HandleFunc("GET /status", s.status)
+	s.api.HandleFunc("GET /photo/{id}/thumb", s.picture(o.Pictures.Thumbnail))
+	s.api.HandleFunc("GET /photo/{id}/preview", s.picture(o.Pictures.Preview))
 	s.api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusNotFound, NoSuchAPI)
 	})
