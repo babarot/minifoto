@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { test as base, expect } from '@playwright/test'
+import type { PhotoSet } from '../dev/photos'
 import type { Messages } from '../src/messages/en'
 import { pickLanguage, wordsOf } from '../src/messages/pick'
 
@@ -23,9 +24,6 @@ const mapStyle = {
   },
   layers: [{ id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#ff0000' } }],
 }
-
-/** The names of the made-up photos there are, as backend/internal/immichtest has them. */
-type PhotoSet = 'empty' | 'ordinary' | 'plain' | 'large'
 
 /**
  * Tests get a server of their own for each worker, with made-up photos in a

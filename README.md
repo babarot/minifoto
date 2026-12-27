@@ -10,12 +10,15 @@ A photo app for a family, in front of [Immich](https://immich.app). Immich keeps
 You need [mise](https://mise.jdx.dev), Go and pnpm. `backend/go.mod` has the lowest version of Go, and `frontend/package.json` the version of pnpm. mise installs the other tools.
 
 ```sh
+mise run dev     # look at the UI while changing it, with made-up photos
 mise run build   # build bin/minifoto, with the web UI in it
 mise run test    # run every test but the ones that drive a browser
 mise run e2e     # drive the UI in Chromium and WebKit
 mise run lint    # run every linter
 mise run vuln    # look for known vulnerabilities
 ```
+
+`mise run dev` serves the UI from its sources and shows a change as soon as the file is saved. `mise run dev:up` does the same in the background, at an address of its own for each worktree, such as `http://my-worktree.minifoto.localhost:24417/`. After a change to the Go code, run it again. Both take the name of a set of photos: `empty`, `ordinary`, `plain` or `large`. `mise run dev:ls` lists what is running, and `mise run dev:down` stops the one of this worktree. Only this machine can open them.
 
 `mise tasks` lists the rest. The tests use made-up photos and servers they start themselves, and never need an Immich.
 

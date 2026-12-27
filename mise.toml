@@ -29,6 +29,41 @@ depends = ["ui"]
 dir = "backend"
 run = "go build -trimpath -o ../bin/minifoto ."
 
+# The environments with made-up photos (frontend/dev). They can be given the
+# name of a set of photos and nothing else, so never add a flag or a variable
+
+[tasks."dev:server"]
+description = "Build the server of the environments, which makes up its photos"
+hide = true
+dir = "backend"
+run = "go build -o ../bin/devserver ./internal/e2eserver"
+
+[tasks.dev]
+description = "Serve the UI from its sources, with made-up photos ([empty|ordinary|plain|large])"
+depends = ["ui:install", "dev:server"]
+dir = "frontend"
+raw = true
+run = "node dev/dev.ts run"
+
+[tasks."dev:up"]
+description = "The same in the background, with an address for each worktree; again to take in changed Go code"
+depends = ["ui:install", "dev:server"]
+dir = "frontend"
+raw = true
+run = "node dev/dev.ts up"
+
+[tasks."dev:down"]
+description = "Stop the environment of this worktree"
+dir = "frontend"
+raw = true
+run = "node dev/dev.ts down"
+
+[tasks."dev:ls"]
+description = "List the environments of all worktrees"
+dir = "frontend"
+raw = true
+run = "node dev/dev.ts ls"
+
 [tasks.types]
 description = "Write the UI's TypeScript types again from the Go files backend/tygo.yaml names"
 dir = "backend"
@@ -46,8 +81,8 @@ go test -race ./...
 '''
 
 [tasks."test:ui"]
-description = "Check the UI's types, and run its unit tests"
-depends = ["ui:install"]
+description = "Check the UI's types, and run its unit tests and those of the environments for development"
+depends = ["ui:install", "dev:server"]
 dir = "frontend"
 run = ["pnpm typecheck", "pnpm test"]
 

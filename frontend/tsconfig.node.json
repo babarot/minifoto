@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "types": ["vite/client", "node"] },
-  "include": ["checks", "e2e", "*.ts"]
+  "compilerOptions": { "types": ["vite/client", "node"], "allowImportingTsExtensions": true, "erasableSyntaxOnly": true },
+  "include": ["checks", "dev", "e2e", "*.ts"]
 }
