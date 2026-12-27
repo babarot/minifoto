@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixture'
+import { expect, leaveOut, test } from './fixture'
 
 /** Builds that no server has: a real one is made of the content of the UI. */
 const old = '0000000000000000'
@@ -80,11 +80,6 @@ async function showAndStay(page: Page, seen: Seen) {
 const notFound = 'console: Failed to load resource: the server responded with a status of 404 (Not Found)'
 /** What Chromium says on the console. WebKit says nothing. */
 const noAnswer = 'console: Failed to load resource: net::ERR_FAILED'
-
-/** Takes the problems a test brings about on purpose out of those that fail it. */
-function leaveOut(problems: string[], expected: string) {
-  problems.splice(0, problems.length, ...problems.filter((p) => p !== expected))
-}
 
 test('a page of the build in the server stays', async ({ page, server }) => {
   const seen = await standBefore(page, server)

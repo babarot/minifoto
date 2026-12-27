@@ -84,4 +84,9 @@ export const test = base.extend<{ problems: string[]; words: Messages }, { photo
   ],
 })
 
+/** Takes the problems a test brings about on purpose out of those that fail it. */
+export function leaveOut(problems: string[], expected: string) {
+  problems.splice(0, problems.length, ...problems.filter((p) => p !== expected))
+}
+
 export { expect }

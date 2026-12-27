@@ -1,5 +1,6 @@
 import { useEffect, type ComponentType } from 'react'
-import { pageBuild, serverBuild } from '@/api/build'
+import { pageBuild } from '@/api/build'
+import { onAnotherBuild, serverBuild } from '@/api/client'
 import { noteReload } from '@/stores/reloads'
 
 /**
@@ -14,13 +15,16 @@ function mayReload(build: string): boolean {
 }
 
 /**
- * Loads the page again when it is shown and the server has another UI by
- * then. A phone keeps a page for days, and it would ask a new server in the
- * way of an old one.
+ * Loads the page again when the server has another UI by the time the page is
+ * shown, or an answer of the API says so. A phone keeps a page for days, and
+ * it would ask a new server in the way of an old one.
  */
 export function watchBuild() {
   const page = pageBuild()
   if (!page) return
+  onAnotherBuild((server) => {
+    if (mayReload(server)) location.reload()
+  })
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible') return
     const server = await serverBuild()

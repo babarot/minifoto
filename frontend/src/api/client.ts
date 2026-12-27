@@ -1,0 +1,107 @@
+import { pageBuild } from './build'
+import type { Failure, FailureCode, Month, Skeleton } from './gen/server'
+
+// The one place that knows the URLs of the API and what each answers with.
+// They are relative: the base of the page is where the token is.
+
+/** Names a view of the photos, as the server reads it. */
+export type ViewKey = 'library' | 'loved' | 'video' | 'recent' | `place:${string}` | `area:${string}`
+
+/** What a request ends with when it gets no answer to use. It holds no words for the screen. */
+export class Failed extends Error {
+  /** Why, as the server says, or no_answer when it did not say anything. */
+  readonly code: FailureCode | 'no_answer'
+
+  constructor(code: FailureCode | 'no_answer') {
+    super(code)
+    this.name = 'Failed'
+    this.code = code
+  }
+}
+
+/**
+ * What a view has, or nothing as long as the server never read the list:
+ * that is not the same as a view without photos.
+ */
+export async function skeleton(key: ViewKey, signal?: AbortSignal): Promise<Skeleton | undefined> {
+  const found = await get<Skeleton>(`api/view/${encodeURIComponent(key)}`, signal)
+  return found.ready ? found : undefined
+}
+
+/**
+ * The photos of a month, in the version the skeleton names. The browser keeps
+ * them. When the month has changed since, it fails with old_version, and the
+ * skeleton has to be read again.
+ */
+export function month(key: ViewKey, name: string, version: string, signal?: AbortSignal): Promise<Month> {
+  const query = new URLSearchParams({ v: version })
+  return get<Month>(`api/view/${encodeURIComponent(key)}/${encodeURIComponent(name)}?${query}`, signal)
+}
+
+/**
+ * Where a picture of a photo is. The browser keeps it for a year, by a v that
+ * changes whenever the picture does: pictures from the skeleton, and the
+ * thumbhash. Without a thumbhash the picture is still to be made, and there is
+ * no v.
+ */
+export function pictureURL(size: 'thumb' | 'preview', id: string, pictures: string, thumbhash: string): string {
+  const url = `api/photo/${encodeURIComponent(id)}/${size}`
+  return thumbhash ? `${url}?${new URLSearchParams({ v: `${pictures}-${thumbhash}` })}` : url
+}
+
+/**
+ * The build of the UI in the server now, or nothing when it cannot be told.
+ * It is asked for each time: an answer from the browser's cache would name
+ * the build of the day it was stored.
+ */
+export async function serverBuild(): Promise<string | undefined> {
+  try {
+    return buildOf(await fetch('api/status', { cache: 'no-store' }))
+  } catch {
+    return undefined
+  }
+}
+
+let tell: (build: string) => void = () => {}
+
+/** Has listener told, with every answer that shows it, that the server has another UI than this page. */
+export function onAnotherBuild(listener: (build: string) => void) {
+  tell = listener
+}
+
+const buildOf = (answer: Response) => answer.headers.get('X-Minifoto-Build') || undefined
+
+/** What serverBuild said when an answer named a build other than the one of the page, by that build. */
+const asked = new Map<string, Promise<string | undefined>>()
+
+/**
+ * Looks at the build an answer names. It may be an old answer that the
+ * browser kept, so the server is asked: once for each build, because all the
+ * months can come out of the cache at once.
+ */
+async function listen(answer: Response) {
+  const page = pageBuild()
+  const named = buildOf(answer)
+  if (!page || !named || named === page) return
+  const asking = asked.get(named) ?? serverBuild()
+  asked.set(named, asking)
+  const server = await asking
+  if (!server) asked.delete(named)
+  else if (server !== page) tell(server)
+}
+
+async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
+  let answer: Response
+  let body: unknown
+  try {
+    answer = await fetch(url, { signal: signal ?? null })
+    void listen(answer)
+    body = await answer.json()
+  } catch {
+    // Whoever gave up knows why, and nothing failed
+    signal?.throwIfAborted()
+    throw new Failed('no_answer')
+  }
+  if (!answer.ok) throw new Failed((body as Partial<Failure> | null)?.code ?? 'no_answer')
+  return body as T
+}
