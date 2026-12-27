@@ -110,6 +110,10 @@ func Run(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	list, err := newList(o, photos)
+	if err != nil {
+		return err
+	}
 	h, err := server.New(server.Options{
 		Token:            o.Config.Token.Reveal(),
 		UI:               o.UI,
@@ -124,6 +128,7 @@ func Run(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	defer list.start(ctx)()
 	srv := &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,

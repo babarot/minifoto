@@ -9,12 +9,16 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/babarot/minifoto/backend/internal/config"
+	immichclient "github.com/babarot/minifoto/backend/internal/immich"
 	"github.com/babarot/minifoto/backend/internal/immichtest"
 	"github.com/babarot/minifoto/backend/internal/version"
 )
@@ -72,14 +76,30 @@ func TestRunRefusesUnsafeSettings(t *testing.T) {
 		// Over before it starts, so that a server that does start ends
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		err := Run(ctx, Options{Config: c, UI: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler)})
+		err := Run(ctx, Options{Config: c, Dirs: Dirs{Cache: t.TempDir()}, UI: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler)})
 		if err == nil {
 			t.Errorf("%s: it ran", name)
 		}
 	}
 }
 
+func TestRunRefusesToWriteAnywhere(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err := Run(ctx, Options{
+		Config: config.Config{
+			Listen: "127.0.0.1:0", ImmichURL: "http://127.0.0.1:1", ImmichKey: config.NewSecret("made-up"),
+			Token: config.NewSecret("test-token-test-token-00"),
+		},
+		UI: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler),
+	})
+	if err == nil {
+		t.Error("it ran without a directory for the list")
+	}
+}
+
 func TestRunServesUntilDone(t *testing.T) {
+	cache := t.TempDir()
 	const token = "test-token-test-token-00"
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -93,6 +113,7 @@ func TestRunServesUntilDone(t *testing.T) {
 				Token:     config.NewSecret(token),
 				ImmichKey: config.NewSecret("made-up"),
 			},
+			Dirs:  Dirs{Cache: cache},
 			UI:    fstest.MapFS{},
 			Log:   slog.New(slog.DiscardHandler),
 			Ready: func(a net.Addr) { ready <- a },
@@ -123,6 +144,7 @@ func TestRunServesUntilDone(t *testing.T) {
 func run(t *testing.T, immich *immichtest.Immich, key string) string {
 	t.Helper()
 	const token = "test-token-test-token-00"
+	cache := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	ready, done := make(chan net.Addr, 1), make(chan error, 1)
 	go func() {
@@ -134,6 +156,7 @@ func run(t *testing.T, immich *immichtest.Immich, key string) string {
 				ImmichKey:        config.NewSecret(key),
 				ThumbnailVersion: 3,
 			},
+			Dirs:  Dirs{Cache: cache},
 			UI:    fstest.MapFS{},
 			Log:   slog.New(slog.DiscardHandler),
 			Ready: func(a net.Addr) { ready <- a },
@@ -212,4 +235,58 @@ func TestPicturesOfImmich(t *testing.T) {
 	immich.Resume()
 	want("when Immich is back", api+"thumb"+v, 200, forever)
 	want("with a key Immich refuses", run(t, immich, "another")+"photo/"+id+"/thumb"+v, 502, "no-store")
+}
+
+// TestTheListIsKept starts minifoto once with Immich, and then without.
+func TestTheListIsKept(t *testing.T) {
+	immich := immichtest.Start(immichtest.Options{Photos: immichtest.Photos(immichtest.Ordinary)})
+	defer immich.Close()
+	o := Options{
+		Config: config.Config{
+			Listen:    "127.0.0.1:0",
+			ImmichURL: immich.URL(),
+			Token:     config.NewSecret("test-token-test-token-00"),
+			ImmichKey: config.NewSecret(immichtest.Key),
+		},
+		Dirs: Dirs{Cache: t.TempDir()},
+		UI:   fstest.MapFS{},
+		Log:  slog.New(slog.DiscardHandler),
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, o) }()
+	dir := filepath.Join(o.Dirs.Cache, "library")
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(dir, "photos.jsonl")); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the list is not written")
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Errorf("left %v, %v", files, err)
+	}
+
+	immich.Stop()
+	client, err := immichclient.New(immich.URL(), o.Config.ImmichKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := newList(o, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	photos := 0
+	for _, month := range l.library.Photos() {
+		photos += len(month)
+	}
+	if want := len(immichtest.Photos(immichtest.Ordinary)); !l.syncer.Ready() || photos != want {
+		t.Errorf("%d photos without Immich, want %d", photos, want)
+	}
 }
