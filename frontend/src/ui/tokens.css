@@ -13,6 +13,8 @@
   --color-tab: light-dark(#0071e3, #d6eaff);
   /* A photo before anything of it is known */
   --color-empty: light-dark(#ececee, #1c1c1e);
+  /* Around a photo by itself, in either scheme */
+  --color-bare: #000;
   /* Marks lie on photos, which are light and dark in either scheme */
   --color-mark: #fff;
   --shadow-mark: 0 0 4px rgb(0 0 0 / 0.6);

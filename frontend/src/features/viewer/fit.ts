@@ -47,3 +47,15 @@ export function stepOf({ by, moved, speed }: { by: number; moved: number; speed:
 
 /** How far the row goes with a finger. Past its ends it goes less far. */
 export const followed = (by: number, hasPhoto: { before: boolean; after: boolean }) => ((by > 0 ? hasPhoto.before : hasPhoto.after) ? by : by * 0.3)
+
+const between0and1 = (value: number) => Math.min(1, Math.max(0, value))
+
+/** How a photo looks that is pulled down by so much: its size, and how much is there of the color behind it and of the buttons. */
+export const pulled = (by: number, height: number) => ({
+  scale: Math.min(1, Math.max(0.55, 1 - (by / height) * 0.6)),
+  ground: between0and1(1 - by / 320),
+  chrome: between0and1(1 - by / 90),
+})
+
+/** Whether a photo that is let go of there closes. */
+export const isPulledOut = (by: number, speed: number) => (by > 110 && speed >= -throwing) || speed > 0.5

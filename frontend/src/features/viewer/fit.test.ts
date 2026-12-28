@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { fitted, followed, shownIn, stepOf } from './fit'
+import { fitted, followed, isPulledOut, pulled, shownIn, stepOf } from './fit'
 
 const screen = { width: 400, height: 800 }
 
@@ -52,4 +52,24 @@ test('past the ends it follows less', () => {
   expect(followed(100, { before: false, after: true })).toBe(30)
   expect(followed(-100, { before: false, after: true })).toBe(-100)
   expect(followed(-100, { before: true, after: false })).toBe(-30)
+})
+
+test('pulled down, it gets smaller, and what is behind it is seen more and more', () => {
+  expect(pulled(0, 800)).toEqual({ scale: 1, ground: 1, chrome: 1 })
+  expect(pulled(45, 800).chrome).toBe(0.5)
+  expect(pulled(160, 800)).toEqual({ scale: 0.88, ground: 0.5, chrome: 0 })
+  expect(pulled(700, 800)).toEqual({ scale: 0.55, ground: 0, chrome: 0 })
+  // Above where it was it stays as it is
+  expect(pulled(-50, 800)).toEqual({ scale: 1, ground: 1, chrome: 1 })
+})
+
+test.each([
+  [60, 0, false],
+  [111, 0, true],
+  [30, 0.6, true],
+  // Taken back at the last moment
+  [200, -0.4, false],
+  [200, -0.2, true],
+])('pulled down by %d and let go at %d, it closes: %s', (by, speed, closes) => {
+  expect(isPulledOut(by, speed)).toBe(closes)
 })

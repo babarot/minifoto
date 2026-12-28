@@ -6,13 +6,14 @@ import { watchPinches } from '@/grid/pinch'
 import type { Clock } from '@/grid/queue'
 import type { PhotoView } from '@/photos'
 import { monthAt } from '@/photos/list'
-import { between, fitted, followed, shownIn, stepOf } from './fit'
-import { watchHand } from './hand'
+import { between, fitted, followed, isPulledOut, pulled, shownIn, stepOf } from './fit'
+import { watchHand, type Drag } from './hand'
 import { besideOf, find, photoAt, placeAfter, type Photo, type Place } from './photo'
 import { createPictures } from './pictures'
 import { nothing, type Showing } from './showing'
 import { Slide } from './slide'
 import { isSame, type Address, type Urls } from './url'
+import { createWheel } from './wheel'
 import { createWriter } from './writer'
 
 // One photo as large as the screen, with those beside it in a row. It works
@@ -21,6 +22,8 @@ import { createWriter } from './writer'
 
 /** How many photos are ready on each side. An open picture takes about 6 MB of memory. */
 const ready = 2
+/** Of a line, when a wheel counts in those. */
+const lineHeight = 16
 /** How long the browser may take to go back, in milliseconds. */
 const patience = 1000
 
@@ -42,6 +45,8 @@ export type Track = {
   /** Goes on to the next photo, or to the one before. */
   step(by: 1 | -1): void
   close(): void
+  /** Leaves the photo by itself on black, or brings the buttons back. */
+  bare(isBare: boolean): void
   /** The browser has closed the dialog by itself, which it does not always let itself be kept from. */
   closed(): void
   /** Says which photo the URL is of. isShown is whether the browser has shown the way there already. */
@@ -86,6 +91,9 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   let sliding: Animation | undefined
   /** The way out of the list or back into it. */
   let flight: Animation[] = []
+  /** Whether the photo is pulled out of its place, or on its way back there, with the list behind it. */
+  let isPulled = false
+  let isBare = false
   /** Lets go of the finger that moves something. */
   let letGo: (() => void) | undefined
   let leaving: { needsUrl: boolean; isMoving: boolean; stopWaiting(): void } | undefined
@@ -216,6 +224,8 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   function step(by: 1 | -1) {
     if (phase === 'opening') opened()
     if (phase !== 'open') return
+    letGo?.()
+    if (isPulled) putBack()
     const index = besideOf(place, by, countNow())
     if (index === undefined) return settle()
     halt()
@@ -242,8 +252,8 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   }
 
   /** Moves the photo, and has the color and the buttons come or go along with it. */
-  function fly(frames: Keyframe[], time: string, to: 0 | 1, done: () => void) {
-    const from = [ground, chrome].map((one) => (to === 1 && flight.length === 0 ? '0' : getComputedStyle(one).opacity))
+  function fly(frames: Keyframe[], time: string, { from: first, to }: { from?: 0; to: 0 | 1 }, done: () => void) {
+    const from = [ground, chrome].map((one) => first ?? getComputedStyle(one).opacity)
     land()
     const slide = slides.get(n)
     const how = { duration: timeOf(time), easing: easing(), fill: 'forwards' as const }
@@ -268,6 +278,76 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     else delete dialog.dataset['solid']
   }
 
+  /** Has the list seen again, at the photo, whose own place in it is empty. */
+  function showBelow() {
+    hideBelow(false)
+    below.cover(false)
+    if (place.isGone) return
+    below.bring(place.index)
+    below.lift(place.index)
+  }
+
+  /** How a photo looks now, also when it is on its way. */
+  function seenAs({ frame }: Slide) {
+    const { transform, clipPath } = getComputedStyle(frame)
+    return { transform: transform === 'none' ? 'translate(0px)' : transform, clipPath: clipPath === 'none' ? 'inset(0px 0px)' : clipPath }
+  }
+
+  // Pulled down
+
+  function pull(): Drag {
+    const slide = slides.get(n)
+    settle()
+    isPulled = true
+    showBelow()
+    return follow({
+      move({ x, y }) {
+        const { scale, ground: color, chrome: buttons } = pulled(y, dialog.clientHeight)
+        if (slide) slide.frame.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
+        ground.style.opacity = String(color)
+        chrome.style.opacity = String(buttons)
+      },
+      end(by, speed) {
+        if (isPulledOut(by.y, speed.y)) leave({ isAsked: true, isShown: false })
+        else flyUp()
+      },
+      cancel: flyUp,
+    })
+  }
+
+  /** Back to its place on the screen. */
+  function flyUp() {
+    const slide = slides.get(n)
+    if (!slide) return putBack()
+    fly([seenAs(slide), { transform: 'translate(0px)', clipPath: 'inset(0px 0px)' }], '--time-close-photo', { to: 1 }, putBack)
+  }
+
+  /** The photo is in its place, and hides the list. */
+  function putBack() {
+    land()
+    unpull()
+    if (phase !== 'open') return
+    hideBelow(true)
+    below.cover(true)
+    below.lift(undefined)
+  }
+
+  function unpull() {
+    isPulled = false
+    for (const one of [slides.get(n)?.frame, ground, chrome]) {
+      one?.style.removeProperty('transform')
+      one?.style.removeProperty('opacity')
+    }
+  }
+
+  function setBare(is: boolean) {
+    isBare = is
+    // What is hidden cannot keep it
+    if (is && chrome.contains(document.activeElement)) dialog.focus({ preventScroll: true })
+    if (is) dialog.dataset['bare'] = 'true'
+    else delete dialog.dataset['bare']
+  }
+
   function open(index: number) {
     if (phase !== 'closed' || here) return
     photo = photoAt(view, index)
@@ -285,7 +365,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     say()
     if (!spot) return opened()
     below.lift(index)
-    fly([shownIn(spot, wholeNow()), { transform: 'none', clipPath: 'inset(0px 0px)' }], '--time-open-photo', 1, opened)
+    fly([shownIn(spot, wholeNow()), { transform: 'none', clipPath: 'inset(0px 0px)' }], '--time-open-photo', { from: 0, to: 1 }, opened)
   }
 
   function opened() {
@@ -362,24 +442,15 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     const slide = slides.get(n)
     if (!slide) return done()
     halt()
-    const { transform, clipPath } = getComputedStyle(slide.frame)
-    const from = {
-      transform: `translateX(${offset}px) ${transform === 'none' ? '' : transform}`,
-      clipPath: clipPath === 'none' ? 'inset(0px 0px)' : clipPath,
-    }
+    const { transform, clipPath } = seenAs(slide)
+    const from = { transform: `translateX(${offset}px) ${transform}`, clipPath }
     offset = 0
     row.style.transform = rowAt(0)
     for (const [at, other] of slides) if (at !== n) other.element.style.visibility = 'hidden'
-    hideBelow(false)
-    below.cover(false)
-    let to: Keyframe = { opacity: 0 }
-    if (!place.isGone) {
-      below.bring(place.index)
-      const spot = below.spotOf(place.index)
-      if (spot) to = shownIn(spot, wholeNow())
-      below.lift(place.index)
-    }
-    fly([from, to], '--time-close-photo', 0, done)
+    showBelow()
+    const spot = place.isGone ? undefined : below.spotOf(place.index)
+    const to = spot ? shownIn(spot, wholeNow()) : { opacity: 0 }
+    fly([from, to], '--time-close-photo', { to: 0 }, done)
   }
 
   function arrived() {
@@ -412,6 +483,9 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
 
   function clear() {
     land()
+    unpull()
+    isBare = false
+    delete dialog.dataset['bare']
     pictures.stop()
     writer.drop()
     written = []
@@ -464,6 +538,57 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     else pictures.stop()
   }
 
+  /** Has a finger do something until it is let go of here. */
+  function follow(does: Drag): Drag {
+    let isOver = false
+    const over = () => {
+      isOver = true
+      letGo = undefined
+    }
+    letGo = over
+    return {
+      move(by) {
+        if (!isOver) does.move(by)
+      },
+      end(by, speed) {
+        if (isOver) return
+        over()
+        does.end(by, speed)
+      },
+      cancel() {
+        if (isOver) return
+        over()
+        does.cancel()
+      },
+    }
+  }
+
+  function across(): Drag {
+    const start = offset
+    return follow({
+      move(by) {
+        const has = (on: number) => besideOf(place, on, countNow()) !== undefined
+        offset = followed(start + by.x, { before: has(-1), after: has(1) })
+        row.style.transform = rowAt(offset)
+      },
+      end(by, speed) {
+        const to = stepOf({ by: offset, moved: by.x, speed: speed.x }, widthNow())
+        if (to === 0) settle()
+        else step(to)
+      },
+      cancel: settle,
+    })
+  }
+
+  const wheel = createWheel(step)
+  function onWheel(event: WheelEvent) {
+    // With the key it is a pinch, which is seen to by itself
+    if (event.ctrlKey) return
+    // The browser would go back to the page before
+    event.preventDefault()
+    if (phase === 'open') wheel(event.deltaX * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? lineHeight : 1), event.timeStamp)
+  }
+
   const stops = [
     view.watch(onList),
     view.watchMonths(onMonth),
@@ -472,43 +597,22 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     watchHand(ground, {
       touch() {
         if (phase === 'opening') opened()
-        if (phase === 'open') halt()
+        if (phase !== 'open') return
+        if (isPulled) putBack()
+        halt()
       },
-      drag(way) {
-        if (phase !== 'open' || way !== 'across') return undefined
-        const start = offset
-        let isOver = false
-        const end = () => {
-          isOver = true
-          letGo = undefined
-        }
-        letGo = end
-        return {
-          move(by) {
-            if (isOver) return
-            const has = (on: number) => besideOf(place, on, countNow()) !== undefined
-            offset = followed(start + by.x, { before: has(-1), after: has(1) })
-            row.style.transform = rowAt(offset)
-          },
-          end(by, speed) {
-            if (isOver) return
-            end()
-            const to = stepOf({ by: offset, moved: by.x, speed: speed.x }, widthNow())
-            if (to === 0) settle()
-            else step(to)
-          },
-          cancel() {
-            if (isOver) return
-            end()
-            settle()
-          },
-        }
+      drag: (way) => (phase !== 'open' || way === 'up' ? undefined : way === 'across' ? across() : pull()),
+      tap() {
+        if (phase !== 'open') return
+        // A press on the row while it moves only stops it
+        if (offset === 0) setBare(!isBare)
+        settle()
       },
-      tap: () => phase === 'open' && settle(),
       nothing: () => phase === 'open' && settle(),
     }),
   ]
   document.addEventListener('visibilitychange', onPage)
+  dialog.addEventListener('wheel', onWheel, { passive: false })
 
   return {
     open,
@@ -517,6 +621,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
       if (phase === 'closed' || phase === 'closing') return
       leave({ isAsked: true, isShown: false })
     },
+    bare: (is) => phase === 'open' && setBare(is),
     closed() {
       // It may be told of late, when a photo is open again
       if (dialog.open || phase === 'closed' || phase === 'closing') return
@@ -544,6 +649,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     stop() {
       for (const stop of stops) stop()
       document.removeEventListener('visibilitychange', onPage)
+      dialog.removeEventListener('wheel', onWheel)
       leaving?.stopWaiting()
       leaving = undefined
       phase = 'closed'

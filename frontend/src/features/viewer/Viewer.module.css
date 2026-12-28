@@ -40,6 +40,11 @@
   position: absolute;
   inset: 0;
   background: var(--color-ground);
+  transition: background-color var(--time-open);
+}
+
+.viewer[data-bare='true'] .ground {
+  background: var(--color-bare);
 }
 
 /* Fingers are for the ground, which stays when photos come and go */
@@ -79,6 +84,25 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+/* The buttons themselves, as how much there is of all of them is up to track.ts */
+.chrome > * {
+  transition:
+    opacity var(--time-open),
+    visibility var(--time-open);
+}
+
+.viewer[data-bare='true'] .chrome > * {
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ground,
+  .chrome > * {
+    transition: none;
+  }
 }
 
 .head {

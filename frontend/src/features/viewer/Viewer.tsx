@@ -75,7 +75,11 @@ export function Viewer({ of, list, below, ref }: Props) {
     if (event.key === 'Escape') close()
     else if (event.key === 'ArrowLeft') track.current?.step(-1)
     else if (event.key === 'ArrowRight') track.current?.step(1)
-    else return
+    else {
+      // What is hidden cannot have the focus
+      if (event.key === 'Tab') track.current?.bare(false)
+      return
+    }
     // Escape would close the dialog without its way back into the list
     event.preventDefault()
   }
