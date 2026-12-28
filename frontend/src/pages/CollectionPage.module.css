@@ -1,0 +1,5 @@
+.page {
+  overflow-y: auto;
+  height: 100%;
+  padding: calc(env(safe-area-inset-top) + var(--size-header) + var(--space-m)) var(--space-m) var(--size-below);
+}

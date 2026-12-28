@@ -1,3 +1,17 @@
 .map {
   height: 100%;
 }
+
+/* The tabs lie over the bottom of the map, and would cover who made it */
+.map :global(.maplibregl-ctrl-bottom-left),
+.map :global(.maplibregl-ctrl-bottom-right) {
+  bottom: var(--size-below);
+}
+
+/* There they are at the top */
+@media (min-width: 900px) {
+  .map :global(.maplibregl-ctrl-bottom-left),
+  .map :global(.maplibregl-ctrl-bottom-right) {
+    bottom: 0;
+  }
+}

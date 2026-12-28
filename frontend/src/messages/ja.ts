@@ -1,13 +1,16 @@
 import type { Messages } from './en'
 
 const number = new Intl.NumberFormat('ja')
+const count = (n: number) => `${number.format(n)}枚`
 
 export const ja: Messages = {
   library: 'ライブラリ',
   collections: 'コレクション',
   map: '地図',
-  photoCount: (count) => `${number.format(count)}枚の写真`,
-  inDay: (count) => `${number.format(count)}枚`,
+  photoCount: (n) => `${count(n)}の写真`,
+  inDay: count,
+  howMany: count,
+  yearAndWeekday: (year, weekday) => `${year}　${weekday}`,
   photo: '写真',
   video: 'ビデオ',
   favorite: 'お気に入り',

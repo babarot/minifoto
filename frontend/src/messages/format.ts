@@ -6,6 +6,7 @@ export function formatsOf(locale: string) {
   const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' })
   const moment = format({ dateStyle: 'long', timeStyle: 'short' })
   const date = format({ month: 'long', day: 'numeric' })
+  const year = format({ year: 'numeric' })
   const weekday = format({ weekday: 'long' })
   return {
     /** The date and the time a photo was taken. */
@@ -13,7 +14,7 @@ export function formatsOf(locale: string) {
     /** A day of a month such as 2041-06. */
     day(month: string, day: number) {
       const at = Date.parse(`${month}-01T00:00Z`) + (day - 1) * 86_400_000
-      return { date: date.format(at), weekday: weekday.format(at) }
+      return { date: date.format(at), weekday: weekday.format(at), year: year.format(at) }
     },
     /** How long a video is, as 1:05 or 1:02:05. */
     length(ms: number) {

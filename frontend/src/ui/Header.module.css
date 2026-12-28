@@ -1,0 +1,102 @@
+.header {
+  position: absolute;
+  z-index: var(--layer-header);
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-s);
+  height: calc(env(safe-area-inset-top) + var(--size-header));
+  padding: calc(env(safe-area-inset-top) + var(--space-s) + var(--space-xs)) var(--space-m) 0;
+  pointer-events: none;
+}
+
+/* What passes under it shows through, blurred. Toward the top it turns into
+   the color of the page, to meet the strip behind the clock, and at the
+   bottom it fades out. It is not the header itself that is blurred, because
+   the mask would take the words as well. */
+.header::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 calc(-1 * var(--space-l));
+  background: linear-gradient(
+    var(--color-ground),
+    color-mix(in srgb, var(--color-ground) 72%, transparent) 45%,
+    color-mix(in srgb, var(--color-ground) 48%, transparent)
+  );
+  /* Not a variable, which some versions of Safari do not take here */
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  backdrop-filter: blur(22px) saturate(1.8);
+  -webkit-mask: linear-gradient(#000 calc(100% - var(--space-l)), transparent);
+  mask: linear-gradient(#000 calc(100% - var(--space-l)), transparent);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+}
+
+.large,
+.small {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.large {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.small {
+  font-size: var(--text-s);
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+
+/* Only for those who hear the page */
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* One thin bar, with the tabs in its middle. The width is also in wide.ts and Frame.module.css */
+@media (min-width: 900px) {
+  .header {
+    align-items: center;
+    padding: env(safe-area-inset-top) var(--space-m) 0;
+  }
+
+  .header::after {
+    inset: 0;
+    background: color-mix(in srgb, var(--color-ground) 76%, transparent);
+    -webkit-backdrop-filter: blur(30px) saturate(1.9);
+    backdrop-filter: blur(30px) saturate(1.9);
+    -webkit-mask: none;
+    mask: none;
+  }
+
+  .large {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.25;
+  }
+
+  .small {
+    color: var(--color-text-quiet);
+    font-size: var(--text-xxs);
+    font-weight: 400;
+    line-height: 1.25;
+    opacity: 1;
+  }
+}

@@ -1,33 +1,62 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ViewKey } from '@/api/client'
 import { defaultColumns } from '@/grid/columns'
-import { createGrid, type GridOptions } from '@/grid/grid'
+import { createGrid } from '@/grid/grid'
 import { words } from '@/messages'
 import { photos } from '@/photos'
+import { Header } from '@/ui/Header'
+import { createCaps } from './caps'
+import { Heading } from './Heading'
+import { createShown } from './shown'
 import styles from './PhotoGrid.module.css'
 
-const options: GridOptions = { columns: defaultColumns, shape: 'square', dates: 'float', covered: 0, bottom: 0 }
-
 /**
- * The photos of a view. It is as high as what it is in, and scrolls by
- * itself. React draws the empty element, and the words when there are no
- * photos to see: it is not told of a scroll.
+ * The photos of a view, and the header over them. It is as high as what it is
+ * in, and scrolls by itself. React draws the empty element, and the words when
+ * there are no photos to see: it is not told of a scroll.
  */
-export function PhotoGrid({ of }: { of: ViewKey }) {
+export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
   const view = photos.view(of)
   const { list, trouble } = useSyncExternalStore(view.watch, view.state)
+  const [shown] = useState(createShown)
   const place = useRef<HTMLDivElement>(null)
+  const header = useRef<HTMLElement>(null)
 
-  useEffect(() => {
-    if (!place.current) return undefined
-    const grid = createGrid(place.current, view, options)
-    return () => grid.close()
-  }, [view])
+  useLayoutEffect(() => {
+    const [here, over] = [place.current, header.current]
+    if (!here || !over) return undefined
+    let covered = 0
+    /** Measures the header, whose height has that of the strip behind the clock in it. */
+    const measure = () => {
+      const before = covered
+      covered = over.offsetHeight
+      // A page down of the keys goes on by what is seen
+      here.style.scrollPaddingTop = `${covered}px`
+      return covered !== before
+    }
+    measure()
+    const bottom = Number.parseFloat(getComputedStyle(here).scrollPaddingBottom) || 0
+    const grid = createGrid(here, view, { columns: defaultColumns, shape: 'square', dates: 'float', covered, bottom, look: shown.look })
+    const sizes = new ResizeObserver(() => {
+      if (measure()) grid.set({ covered })
+    })
+    sizes.observe(over)
+    const removeCaps = createCaps(here, view, shown)
+    return () => {
+      removeCaps()
+      sizes.disconnect()
+      grid.close()
+      shown.clear()
+    }
+  }, [view, shown])
 
   const message = trouble ? words.cannotLoadPhotos : !list ? words.loadingPhotos : list.count === 0 ? words.noPhotos : ''
   const isOver = list !== undefined && list.count > 0
   return (
     <div className={styles.photos}>
+      <Header ref={header}>
+        <Heading shown={shown} title={title} count={list?.count} floats />
+      </Header>
       {/* It can be scrolled with the keys only if it can have the focus */}
       <div ref={place} className={styles.place} role="region" aria-label={list ? words.photoCount(list.count) : words.library} tabIndex={0} />
       <p role="status" className={isOver ? styles.over : styles.alone} data-waits={!list && !trouble}>

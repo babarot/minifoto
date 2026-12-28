@@ -14,6 +14,10 @@ export const en = {
   photoCount: photos,
   /** Beside the date of a day. */
   inDay: photos,
+  /** Below the title of a list. */
+  howMany: photos,
+  /** Below a date without its year. */
+  yearAndWeekday: (year: string, weekday: string) => `${weekday}, ${year}`,
   photo: 'Photo',
   video: 'Video',
   favorite: 'Favorite',

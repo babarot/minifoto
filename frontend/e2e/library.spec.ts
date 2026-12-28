@@ -79,6 +79,11 @@ test('a list that cannot be read says so, without photos and over them', async (
   await inTime(page, () => expect(region(page, words.photoCount(420))).toBeVisible({ timeout: 1000 }))
   await inTime(page, () => expect(status).toHaveText(words.cannotLoadPhotos, { timeout: 1000 }))
   await expect(status).toBeInViewport({ ratio: 1 })
+  // Nor do the tabs lie over it
+  const tabs = await page.getByRole('navigation').boundingBox()
+  const said = await status.boundingBox()
+  if (!tabs || !said) throw new Error('no tabs or no status')
+  expect(said.y + said.height <= tabs.y || said.y >= tabs.y + tabs.height).toBe(true)
   broken = undefined
   await inTime(page, () => expect(status).toBeEmpty({ timeout: 1000 }))
   leaveOut(problems, 'console: Failed to load resource: net::ERR_FAILED')

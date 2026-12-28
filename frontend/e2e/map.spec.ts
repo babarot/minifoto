@@ -21,4 +21,11 @@ test('the map draws, which takes its worker', async ({ page, words }) => {
     expect(red[1]).toBeLessThan(60)
   }).toPass({ timeout: 15_000 })
   expect(workers.length).toBeGreaterThan(0)
+
+  // Who made the map can be read and pressed: the tabs do not lie over it
+  const made = map.locator('.maplibregl-ctrl-attrib')
+  await expect(made).toBeVisible()
+  const [box, tabs] = [await made.boundingBox(), await page.getByRole('navigation').boundingBox()]
+  if (!box || !tabs) throw new Error('no attribution or no tabs')
+  expect(box.y + box.height <= tabs.y || box.y >= tabs.y + tabs.height).toBe(true)
 })

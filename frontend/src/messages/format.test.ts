@@ -15,8 +15,9 @@ test('a moment is what the clock on the wall showed', () => {
 })
 
 test('a day is named by its month, and by its weekday', () => {
-  expect(en.day('2041-06', 1)).toEqual({ date: 'June 1', weekday: 'Saturday' })
+  expect(en.day('2041-06', 1)).toEqual({ date: 'June 1', weekday: 'Saturday', year: '2041' })
   expect(ja.day('2041-06', 30).date.match(/\d+/g)).toEqual(['6', '30'])
+  expect(ja.day('2041-06', 30).year).toMatch(/^2041\D$/)
   expect(ja.day('2041-06', 30).weekday).toBe(new Intl.DateTimeFormat('ja', { weekday: 'long' }).format(new Date(2041, 5, 30, 12)))
 })
 
@@ -34,4 +35,6 @@ test('photos are counted in the way of each language', () => {
   expect([0, 1, 2, 1234].map(wordsOf('en').photoCount)).toEqual(['0 photos', '1 photo', '2 photos', '1,234 photos'])
   expect(wordsOf('ja').photoCount(1234)).toMatch(/^1,234\D+$/)
   expect(wordsOf('ja').inDay(1234)).toMatch(/^1,234\D+$/)
+  expect(wordsOf('en').howMany(1)).toBe('1 photo')
+  expect(wordsOf('ja').howMany(1234)).toMatch(/^1,234\D+$/)
 })

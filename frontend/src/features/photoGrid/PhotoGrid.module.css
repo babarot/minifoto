@@ -4,7 +4,24 @@
 }
 
 .place {
+  position: relative;
   height: 100%;
+  /* Also what is left free below the last row */
+  scroll-padding-bottom: var(--size-below);
+}
+
+.caps > canvas {
+  position: absolute;
+  top: 0;
+  object-fit: cover;
+  transform: scaleY(-1);
+}
+
+/* The header of a wide screen lets less through */
+@media (min-width: 900px) {
+  .caps {
+    display: none;
+  }
 }
 
 .alone,
@@ -22,7 +39,7 @@
 
 /* Over photos, and only there while it says something */
 .over {
-  bottom: var(--space-m);
+  bottom: var(--size-below);
   left: 50%;
   width: max-content;
   max-width: calc(100% - 2 * var(--space-m));
