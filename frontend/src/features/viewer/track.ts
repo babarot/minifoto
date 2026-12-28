@@ -9,7 +9,7 @@ import { monthAt } from '@/photos/list'
 import { createCloseup, seenIn } from './closeup'
 import { between, fitted, followed, isPulledOut, pulled, shownIn, stepOf } from './fit'
 import { watchHand, type Drag } from './hand'
-import { createOriginal } from './original'
+import { createOriginal, draw } from './original'
 import { besideOf, find, photoAt, placeAfter, type Photo, type Place } from './photo'
 import { createPictures } from './pictures'
 import { nothing, type Showing } from './showing'
@@ -134,6 +134,10 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
         takeBack = slide.show(url, found, (ok) => {
           end(ok)
           read()
+          if (slide !== current()) return
+          // The one of before it was edited, which this one lies over now
+          if (!sliding) original.dropGone()
+          sharpen()
         })
       },
       () => end(false),
@@ -149,12 +153,13 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   const timeOf = (name: string) => (stillness.matches ? 0 : milliseconds(getComputedStyle(dialog).getPropertyValue(name)))
   const easing = () => getComputedStyle(dialog).getPropertyValue('--ease') || 'ease'
 
-  const original = createOriginal({ info: photoInfo }, clock)
+  const original = createOriginal({ info: photoInfo, file: picture, draw }, clock, { known: () => sharpen(), busy: () => read() })
   const closeup = createCloseup(dialog, {
     isBare: () => isBare,
     setBare,
     pixels: original.pixels,
     ask: original.ask,
+    changed: () => sharpen(),
     motion() {
       const duration = timeOf('--time-slide')
       return duration > 0 ? { duration, easing: easing() } : undefined
@@ -199,10 +204,33 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
 
   function read(moved?: 1 | -1) {
     if (phase === 'closed' || phase === 'closing' || document.visibilityState !== 'visible') return
+    // A file can be a hundred times as large as those, and has the connection for itself
+    const wanted = [...slides].filter(([at]) => at === n || !original.isReading())
     pictures.need(
-      [...slides].map(([at, slide]) => ({ by: at - n, ...slide.missing })),
+      wanted.map(([at, slide]) => ({ by: at - n, ...slide.missing })),
       moved,
     )
+  }
+
+  /** Has the file read of a photo that is zoomed further than its preview has pixels for, and shown for as long. */
+  function sharpen() {
+    const slide = current()
+    if (!slide || document.visibilityState !== 'visible') return
+    if (closeup.isWhole()) original.hide()
+    else original.show()
+    // Not while fingers are at it: it may be let go of at any size
+    if (closeup.isPinched()) return
+    if (!closeup.isZoomed()) return original.rest()
+    if (slide.missing.preview) return
+    const preview = [...slide.frame.querySelectorAll('img')].at(-1)
+    if (!preview) return
+    original.want({ frame: slide.frame, needed: closeup.long() * devicePixelRatio, shown: Math.max(preview.naturalWidth, preview.naturalHeight) })
+  }
+
+  /** What was looked at before cannot be seen any more. */
+  function dropGone() {
+    closeup.dropGone()
+    original.dropGone()
   }
 
   /** Has the months read that are around it. */
@@ -256,13 +284,13 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     offset = 0
     row.style.transform = rowAt(0)
     const duration = timeOf('--time-slide')
-    if (from === 0 || duration === 0) return closeup.dropGone()
+    if (from === 0 || duration === 0) return dropGone()
     const now = row.animate([{ transform: rowAt(from) }, { transform: rowAt(0) }], { duration, easing: easing() })
     sliding = now
     now.onfinish = () => {
       if (sliding !== now) return
       sliding = undefined
-      closeup.dropGone()
+      dropGone()
     }
   }
 
@@ -283,6 +311,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     offset += by * (widthNow() + between)
     place = { index, isGone: false }
     photo = photoAt(view, index)
+    original.look(photo)
     hasMoved = true
     arrange(by)
     settle()
@@ -589,14 +618,20 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   function refresh() {
     const known = photo
     if (!place.isGone) photo = photoAt(view, place.index) ?? photo
+    if (phase === 'open') original.look(photo)
     arrange()
     if (!known && photo && phase === 'open') writer.put(photo)
   }
 
   function onPage() {
-    if (document.visibilityState === 'visible') read()
+    if (document.visibilityState === 'visible') {
+      read()
+      return sharpen()
+    }
     // A phone stops them anyway, and they are asked for anew
-    else pictures.stop()
+    pictures.stop()
+    // It throws away a page that takes much memory, and sooner one that nobody sees
+    original.drop()
   }
 
   /** Has a finger do something until it is let go of here. */

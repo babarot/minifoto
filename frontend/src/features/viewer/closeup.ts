@@ -15,6 +15,8 @@ type Around = {
   pixels(): number
   /** Asks for that, as it is about to be needed. */
   ask(): void
+  /** It has another size, or has come to rest. */
+  changed(): void
   /** How a photo moves by itself, or nothing when it is not to. */
   motion(): { duration: number; easing: string } | undefined
 }
@@ -85,7 +87,7 @@ export function createCloseup(dialog: HTMLElement, around: Around) {
     // Where it is already it does not move, or the next finger would seem to stop it
     if (!from || isThere(from, to)) {
       if (isAll(to)) clean(slide)
-      return
+      return around.changed()
     }
     const [one, now] = [slide, frame.animate([{ transform: textOf(from) }, { transform: textOf(to) }], how)]
     moving = now
@@ -93,7 +95,9 @@ export function createCloseup(dialog: HTMLElement, around: Around) {
       if (moving !== now) return
       moving = undefined
       if (isAll(to)) clean(one)
+      around.changed()
     }
+    around.changed()
   }
 
   function hide(wasBare = around.isBare()) {
@@ -112,7 +116,8 @@ export function createCloseup(dialog: HTMLElement, around: Around) {
   /** Back to where all of it is seen. */
   function home() {
     show()
-    if (!isAll(at)) put(whole, true)
+    if (isAll(at)) around.changed()
+    else put(whole, true)
   }
 
   /** Has it go where it can rest. on is the point that stays when it was too large, and by is how far it was thrown. */
@@ -155,6 +160,10 @@ export function createCloseup(dialog: HTMLElement, around: Around) {
   return {
     isZoomed,
     isPinched: () => pinch !== undefined,
+    /** Whether all of it is seen, and it does not move. */
+    isWhole: () => !moving && isAll(at),
+    /** How long its long side is, or will be when it rests, in pixels of the page. */
+    long: () => Math.max(fit.width, fit.height) * at.scale,
     /** Whether two presses would leave the buttons hidden, or nothing when they would not zoom. */
     bareAfterTwo: () => (canZoom() ? before ?? true : undefined),
 
