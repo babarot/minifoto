@@ -1,0 +1,13 @@
+/* A page that is zoomed has its header and its tabs out of sight, and the
+   photos have a zoom of their own. What wants more or less of the fingers,
+   such as the map, says so in a class */
+* {
+  touch-action: pan-x pan-y;
+}
+
+/* Safari zooms in on a field with smaller letters */
+input,
+select,
+textarea {
+  font-size: var(--text-m);
+}
