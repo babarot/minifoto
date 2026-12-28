@@ -1,5 +1,6 @@
 import { expect, test } from './fixture'
-import { isWide, open, region, scrollTo, seen } from './library'
+import { isWide, lying, open, ready, region, resize, scrollTo, seen, turn, upright } from './library'
+import { named } from './named'
 
 test('the header has the date of the first photo below it, wherever the list is', async ({ page }) => {
   await open(page)
@@ -99,6 +100,35 @@ test('the tabs are at the bottom of a phone, and in the header of a wide screen'
   await page.getByRole('link', { name: words.collections }).click()
   const title = await page.getByRole('heading', { name: words.collections }).boundingBox()
   expect(title?.y).toBeLessThan(head.y + head.height)
+})
+
+test('the last photo ends above the tabs, also where a phone has a bar below them', async ({ page, browserName, isMobile }) => {
+  test.skip(browserName !== 'chromium' || !isMobile, 'only Chromium can be told of the edges')
+  /** How much is free below the last photo, and between it and the tabs. */
+  const free = async () => {
+    await scrollTo(page, 1_000_000)
+    await expect.poll(() => region(page).evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop)).toBe(0)
+    await named(region(page))
+    const last = await region(page).evaluate((e) => Math.max(...[...e.querySelectorAll('[role=img]')].map((photo) => photo.getBoundingClientRect().bottom)))
+    const tabs = await page.getByRole('navigation').boundingBox()
+    return [(page.viewportSize()?.height ?? 0) - last, (tabs?.y ?? 0) - last]
+  }
+  const large = { ...lying, width: 932 }
+  await resize(page, { width: 412, height: 844, top: 0, bottom: 0 })
+  await open(page)
+  const [below, above] = await free()
+  // With the gap below a row
+  expect(below).toBe(102)
+  await turn(page, upright)
+  expect(await free()).toEqual([136, above])
+  // The tabs are at the top there
+  await turn(page, large)
+  expect((await free())[0]).toBe(102)
+  await page.reload()
+  await ready(page)
+  expect((await free())[0]).toBe(102)
+  await turn(page, upright)
+  expect(await free()).toEqual([136, above])
 })
 
 test.describe('in the dark', () => {

@@ -46,17 +46,17 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
   useLayoutEffect(() => {
     const [here, over] = [place.current, header.current]
     if (!here || !over) return undefined
-    let covered = 0
-    /** Measures the header, whose height has that of the strip behind the clock in it. */
+    let [covered, bottom] = [0, 0]
+    /** Measures the header and what is free below the photos, which have the edges of a phone in them. */
     const measure = () => {
-      const before = covered
+      const before = [covered, bottom]
       covered = over.offsetHeight
       // A page down of the keys goes on by what is seen
       here.style.scrollPaddingTop = `${covered}px`
-      return covered !== before
+      bottom = Number.parseFloat(getComputedStyle(here).scrollPaddingBottom) || 0
+      return covered !== before[0] || bottom !== before[1]
     }
     measure()
-    const bottom = Number.parseFloat(getComputedStyle(here).scrollPaddingBottom) || 0
     const grid = createGrid(here, view, {
       ...looks(),
       columns,
@@ -70,7 +70,7 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
       },
     })
     const sizes = new ResizeObserver(() => {
-      if (measure()) grid.set({ covered })
+      if (measure()) grid.set({ covered, bottom })
     })
     sizes.observe(over)
     const stopLooks = useLooks.subscribe(() => grid.set(looks()))

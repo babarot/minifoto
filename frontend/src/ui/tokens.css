@@ -53,8 +53,8 @@
   --outline: 3px solid var(--color-accent);
   /* Without the strip behind the clock */
   --size-header: 72px;
-  /* What a page leaves free at its end, for the tabs over it */
-  --size-below: 100px;
+  /* What a page leaves free at its end, for the tabs over it and the bar of a phone below them */
+  --size-below: calc(env(safe-area-inset-bottom) + 100px);
   --layer-header: 10;
   --layer-tabs: 11;
   --time-fade: 0.18s;
@@ -70,6 +70,7 @@
 @media (min-width: 900px) {
   :root {
     --size-header: 52px;
+    --size-below: 100px;
     --size-icon: 18px;
     --size-button: 32px;
     --size-item: var(--click);
