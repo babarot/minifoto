@@ -63,7 +63,6 @@ export async function open(page: Page, { columns, top = 0, dates = 'float', time
     { size, columns, dates, time },
   )
   await page.waitForFunction(() => window.place.querySelector('[role=img]'))
-  await page.evaluate(() => new Promise((done) => new ResizeObserver(done).observe(window.place)))
   await scrollTo(page, top)
 }
 

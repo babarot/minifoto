@@ -9,15 +9,8 @@ export const region = (page: Page) => page.getByRole('region')
 /** Whether the page has the layout of a wide screen, with the tabs at the top. */
 export const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 900
 
-/**
- * Waits until the photos are there, with their names, and can be scrolled.
- * The grid is told of its size before a frame shows them, but on a slow
- * machine a test is ahead of that, and what it scrolls is undone.
- */
-export async function ready(page: Page) {
-  await expect(region(page).getByRole('img').first()).toBeVisible()
-  await region(page).evaluate((e) => new Promise((done) => new ResizeObserver(done).observe(e)))
-}
+/** Waits until the photos are there, with their names, and can be scrolled. */
+export const ready = (page: Page) => expect(region(page).getByRole('img').first()).toBeVisible()
 
 /** Scrolls by so much, and waits until the grid is told and has drawn it. */
 export const scrollBy = (page: Page, by: number) =>

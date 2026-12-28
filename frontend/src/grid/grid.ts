@@ -127,7 +127,7 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   const stillness = matchMedia('(prefers-reduced-motion: reduce)')
 
   /** The width last told of, which is 0 while it is hidden. */
-  let width = 0
+  let width = place.clientWidth
 
   const isHidden = () => place.clientWidth === 0
 

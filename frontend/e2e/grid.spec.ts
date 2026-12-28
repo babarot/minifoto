@@ -51,9 +51,6 @@ async function open(page: Page) {
     })
   }, size)
   await expect.poll(async () => (await seen(page)).length).toBeGreaterThan(9)
-  // The grid is told of its size by then as well. On a slow machine the list
-  // can be there before that, and a scroll in between would be undone
-  await page.evaluate(() => new Promise((done) => new ResizeObserver(done).observe(window.place)))
 }
 
 type Seen = { name: string | null; x: number; y: number; width: number; height: number; picture: boolean; blur: boolean; color: string }
@@ -569,6 +566,28 @@ test('it starts at the top without a photo, or with one that is not in the list'
     expect(await topOf(grid)).toBe(0)
     expect(await grid.evaluate(() => window.asked)).toEqual([420])
   }
+})
+
+test('a scroll before the first frame is not undone', async ({ grid }) => {
+  await open(grid)
+  const tops = await grid.evaluate(async () => {
+    const { place } = window
+    window.grid.close()
+    // The list is there already, and the browser tells of the size only with a frame
+    window.grid = window.drawing.createGrid(place, window.store.photos.view('library'), {
+      columns: () => 3,
+      shape: 'square',
+      dates: 'float',
+      covered: 0,
+      bottom: 0,
+    })
+    window.grid.set({ dates: 'split' })
+    place.scrollTop = 3000
+    const before = place.scrollTop
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+    return [before, place.scrollTop]
+  })
+  expect(tops).toEqual([3000, 3000])
 })
 
 test('scrolled up, the photos in the page are still in their order', async ({ grid }) => {
