@@ -1,12 +1,14 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixture'
 import { below, isWide, open, ready, region, rest, scrollTo, scrollToRow } from './library'
+import { named } from './named'
 import { Fingers, send } from './pinch'
 
 // Pinches in the page of the library, with its header, its menu and what it keeps.
 
+/** The number of columns, by all the photos in the page: those that have no name yet are in their places. */
 const inRow = (page: Page) =>
-  region(page).evaluate((e) => new Set([...e.querySelectorAll<HTMLElement>('[role=img]')].map((photo) => photo.style.left)).size)
+  region(page).evaluate((e) => new Set([...e.querySelectorAll<HTMLElement>(':scope > div:first-child > div')].map((photo) => photo.style.left)).size)
 
 /** The middle of the screen, where the fingers are. */
 const middleOf = (page: Page) => {
@@ -34,9 +36,9 @@ const pinch = (page: Page, deltaY: number, { x, y } = middleOf(page)) =>
 test('a pinch changes the columns, and they are there when the page is opened again', async ({ page }) => {
   await open(page)
   await scrollTo(page, 2000)
+  await named(region(page))
   const middle = middleOf(page)
   const before = await inRow(page)
-  await expect.poll(() => photoAt(page, middle)).not.toBe('')
   const name = await photoAt(page, middle)
   await pinch(page, -30)
   await rest(page)
@@ -53,8 +55,8 @@ test('real fingers change the columns, and the photo between them stays', async 
   test.skip(browserName !== 'chromium' || !isMobile, 'only Chromium can be given real fingers')
   await open(page)
   await scrollTo(page, 2000)
+  await named(region(page))
   const { x, y } = middleOf(page)
-  await expect.poll(() => photoAt(page, { x, y })).not.toBe('')
   const name = await photoAt(page, { x, y })
   const fingers = await Fingers.of(page)
   await fingers.down([x - 40, y], [x + 40, y])
@@ -129,6 +131,7 @@ for (const way of ['buttons', 'pinch', 'width'] as const) {
     await page.getByRole('button', { name: words.viewOptions }).click()
     await page.getByRole('menuitemradio', { name: words.byDay, exact: true }).click()
     await rest(page)
+    await named(region(page))
     const heading = () =>
       region(page).evaluate((e) => {
         const bottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0

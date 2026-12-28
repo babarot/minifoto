@@ -1,5 +1,6 @@
 import type { CDPSession, Page } from '@playwright/test'
 import { test as base } from './fixture'
+import { named } from './named'
 import { openQuiet, putInto, scriptOf, type Script } from './script'
 
 type Grid = typeof import('../src/grid/grid')
@@ -38,6 +39,7 @@ export async function open(page: Page, { columns, top = 0, dates = 'float', time
   await page.evaluate(
     ({ size: { width, height }, columns: wanted, dates: as, time: lasts }) => {
       const place = document.createElement('div')
+      place.id = 'place'
       place.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;background:#fff;scrollbar-width:none`
       place.style.setProperty('--time-move', lasts)
       document.body.append(place)
@@ -65,8 +67,9 @@ export async function open(page: Page, { columns, top = 0, dates = 'float', time
   await scrollTo(page, top)
 }
 
-export const scrollTo = (page: Page, top: number) =>
-  page.evaluate(async (y) => {
+/** Scrolls, and waits until the grid has drawn it and the photos there have their names. */
+export async function scrollTo(page: Page, top: number) {
+  await page.evaluate(async (y) => {
     const { place } = window
     const before = place.scrollTop
     const isTold = new Promise((done) => place.addEventListener('scroll', done, { once: true }))
@@ -74,6 +77,8 @@ export const scrollTo = (page: Page, top: number) =>
     if (place.scrollTop !== before) await isTold
     for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
   }, top)
+  await named(page.locator('#place'))
+}
 
 export const told = (page: Page) => page.evaluate(() => window.pinched)
 export const topOf = (page: Page) => page.evaluate(() => window.place.scrollTop)
@@ -155,8 +160,11 @@ export class Fingers {
     await this.#send('touchStart', this.#all())
   }
 
-  /** Moves every finger to a place of its own, on a straight way. */
-  async to(points: Point[], steps = 40) {
+  /**
+   * Moves every finger to a place of its own, on a straight way. A slow
+   * machine takes a frame for each of the steps, so there are not many.
+   */
+  async to(points: Point[], steps = 16) {
     const from = this.#down
     for (let i = 1; i <= steps; i++) {
       const on = (a: number, b: number) => a + ((b - a) * i) / steps

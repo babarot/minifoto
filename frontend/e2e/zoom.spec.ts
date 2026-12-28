@@ -85,7 +85,7 @@ test('the map zooms with two fingers, and the page around it does not', async ({
   await fingers.to([
     [60, 420],
     [350, 420],
-  ])
+  ], 8)
   await fingers.up()
   await expect.poll(land, { timeout: 15_000 }).toBeGreaterThan(before * 2)
   expect(await scale(page)).toBe(1)

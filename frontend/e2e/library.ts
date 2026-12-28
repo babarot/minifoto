@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect } from './fixture'
+import { named } from './named'
 
 // What the tests of the library page share.
 
@@ -55,13 +56,7 @@ export const rest = (page: Page) =>
 /** Scrolls to about there, so that a row begins right below the header, and gives the first photo of it. */
 export async function scrollToRow(page: Page, about: number) {
   await scrollTo(page, about)
-  // A photo has its name once its month was read. Until then its cell is there without one
-  const unnamed = () =>
-    region(page).evaluate((e) => {
-      const cells = [...e.querySelectorAll(':scope > div:first-child > div:not([role=img])')]
-      return cells.filter((cell) => cell.getBoundingClientRect().bottom > 0 && cell.getBoundingClientRect().top < innerHeight).length
-    })
-  await expect.poll(unnamed).toBe(0)
+  await named(region(page))
   const down = await page.evaluate(() => {
     const bottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
     const tops = [...document.querySelectorAll('[role=region] [role=img]')].map((e) => e.getBoundingClientRect().top)

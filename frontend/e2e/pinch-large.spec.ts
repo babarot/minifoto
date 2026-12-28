@@ -21,7 +21,6 @@ test('photos get no larger than the height of the list allows', async ({ grid })
 test('far down a long list the photo stays, and photos end where they are', async ({ grid }) => {
   // About 17,000,000 px down with two columns
   await open(grid, { columns: 3, top: 7_600_000, time: '1000s' })
-  await expect.poll(() => photoAt(grid, 170, 300)).toBeTruthy()
   const photo = await photoAt(grid, 170, 300)
   await wheel(grid, -30)
   const near = await grid.evaluate(async () => {

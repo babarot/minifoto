@@ -266,8 +266,8 @@ for (const [from, to, by, dates] of [
 ] as const) {
   test(`from ${from} to ${to} columns, photos move from where they were (${dates})`, async ({ grid }) => {
     await open(grid, { columns: from, top: 3000, dates, time: '1000s' })
-    await expect.poll(async () => onScreen(await spots(grid)).length).toBeGreaterThan(from)
     const before = onScreen(await spots(grid))
+    expect(before.length).toBeGreaterThan(from)
     await wheel(grid, by)
     await holdAt(grid, 0)
     // All that was on the screen is still there, also what goes off it
@@ -285,7 +285,6 @@ for (const [from, to, by, dates] of [
 
 test('another step on the way goes on from there', async ({ grid }) => {
   await open(grid, { columns: 3, top: 3000, time: '1000s' })
-  await expect.poll(async () => (await spots(grid)).length).toBeGreaterThan(9)
   await wheel(grid, 30)
   await holdAt(grid, 0.2)
   const before = onScreen(await spots(grid))
