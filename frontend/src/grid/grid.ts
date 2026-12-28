@@ -40,6 +40,12 @@ export type GridOptions = Pick<Options, 'shape' | 'dates' | 'bottom'> & {
    * that are there only because the list would be too high.
    */
   choose?(columns: number, width: number): void
+  /**
+   * Is asked once by each grid, when a list is laid out for the first time,
+   * for what to hold in it. Without an answer, or with a photo that is not in
+   * the list, it starts at the top.
+   */
+  start?(list: List): Anchor | undefined
 }
 
 export type Grid = {
@@ -128,8 +134,10 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     const space = place.clientWidth || before?.width
     if (!now || !space) return
     if (before) anchor ??= holdTop(before, isHidden() ? seen : viewNow())
+    else anchor = options.start?.(now)
     const { columns, covered, ...others } = options
     const after = layout(now.bones, { ...others, width: space, columns: columns(space), top: covered })
+    if (!before && anchor && !(anchor.index >= 0 && anchor.index < after.count)) anchor = undefined
     if (before && change) {
       if (anchor) {
         const index = change.place(anchor.index) ?? moved(before, after, anchor.index)
@@ -144,7 +152,7 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     // A day has another number of photos, or is of other photos
     for (const day of days.values()) day.element.remove()
     days.clear()
-    if (before) goBack(heading)
+    if (before || anchor) goBack(heading)
     draw()
   }
 

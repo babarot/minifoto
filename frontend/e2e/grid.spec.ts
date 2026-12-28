@@ -10,6 +10,7 @@ declare global {
     drawing: Made
     grid: ReturnType<Made['createGrid']>
     place: HTMLElement
+    asked: number[]
     laid: { top: number | undefined; columns: number; times: number }
     count: { going: number; most: number; givenUp: number; silent: boolean }
   }
@@ -453,6 +454,86 @@ test('it tells which photo is the first below the header, and how the list is la
   // Hidden, nothing is in sight, and nothing is told
   await show(grid, 'none')
   expect((await told()).times).toBe(after.times)
+})
+
+/** Makes a grid that starts with a photo, and notes the length of the list each time it is asked for one. */
+const startWith = (page: Page, anchor: { index: number; within: number; y: number } | undefined, display = 'block') =>
+  page.evaluate(
+    ({ width, height, held, shown }) => {
+      const place = document.createElement('div')
+      place.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;background:#fff;scrollbar-width:none;display:${shown}`
+      document.body.append(place)
+      window.place = place
+      window.asked = []
+      window.grid = window.drawing.createGrid(place, window.store.photos.view('library'), {
+        columns: () => 3,
+        shape: 'square',
+        dates: 'float',
+        covered: 0,
+        bottom: 0,
+        start(list) {
+          window.asked.push(list.count)
+          return held
+        },
+      })
+    },
+    { ...size, held: anchor, shown: display },
+  )
+
+/** Where a photo of the list is on the screen, with rows of three squares. */
+const rowAt = (page: Page, index: number) =>
+  page.evaluate((i) => {
+    const cell = window.place.querySelector<HTMLElement>(':scope > div > div')?.offsetHeight ?? 0
+    return Math.floor(i / 3) * (cell + 2) - window.place.scrollTop
+  }, index)
+
+test('it starts with the photo it is given, when the list comes', async ({ grid }) => {
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await grid.route('**/api/view/library', async (route) => {
+    await held
+    await route.fallback()
+  })
+  const asked = countPictures(grid)
+  await startWith(grid, { index: 90, within: 0, y: 70 })
+  expect(await grid.evaluate(() => window.asked)).toEqual([])
+  answer()
+  await settled(grid)
+  expect(await rowAt(grid, 90)).toBe(70)
+  // Never at the top, whose pictures would have been asked for
+  const newest = () => grid.evaluate(() => window.store.photos.view('library').picture('thumb', 0) ?? '')
+  await expect.poll(newest).not.toBe('')
+  const url = await newest()
+  expect(asked.filter((other) => other.endsWith(url))).toEqual([])
+
+  // Only once: what is read from then on is what stays
+  await scrollTo(grid, 0)
+  await grid.evaluate(() => window.grid.set({ shape: 'ratio' }))
+  expect(await topOf(grid)).toBe(0)
+  expect(await grid.evaluate(() => window.asked)).toEqual([420])
+})
+
+test('hidden to begin with, it starts there once it is shown', async ({ grid }) => {
+  await open(grid)
+  await grid.evaluate(() => window.grid.close())
+  // The list is there already
+  await startWith(grid, { index: 90, within: 0, y: 70 }, 'none')
+  expect(await grid.evaluate(() => window.asked)).toEqual([])
+  await show(grid, 'block')
+  await settled(grid)
+  expect(await rowAt(grid, 90)).toBe(70)
+  expect(await grid.evaluate(() => window.asked)).toEqual([420])
+})
+
+test('it starts at the top without a photo, or with one that is not in the list', async ({ grid }) => {
+  await open(grid)
+  for (const index of [undefined, 420, -1]) {
+    await grid.evaluate(() => window.grid.close())
+    await startWith(grid, index === undefined ? undefined : { index, within: 0, y: 70 })
+    await settled(grid)
+    expect(await topOf(grid)).toBe(0)
+    expect(await grid.evaluate(() => window.asked)).toEqual([420])
+  }
 })
 
 test('scrolled up, the photos in the page are still in their order', async ({ grid }) => {
