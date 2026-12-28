@@ -1,0 +1,35 @@
+import { expect, test } from './fixture'
+import { isWide, open, region, scrollTo, seen } from './library'
+
+const styles = /\/assets\/index-[^/]*\.css$/
+
+test('the page is laid out as ever when its styles come late', async ({ page }) => {
+  // Long after the script. Some browsers do not wait for them before they run it
+  const script = page.waitForResponse((r) => /\/assets\/index-[^/]*\.js$/.test(r.url()))
+  await page.route(styles, async (route) => {
+    await (await script).finished()
+    await new Promise((done) => setTimeout(done, 1000))
+    await route.continue()
+  })
+  await open(page)
+  // The first row begins below the header, and the last one ends above the tabs
+  const { top, bottom } = await seen(page)
+  expect(top).toBe(bottom)
+  await scrollTo(page, await region(page).evaluate((e) => e.scrollHeight))
+  await expect(region(page).getByRole('img', { name: /2020/ }).last()).toBeInViewport({ ratio: 1 })
+  const last = await region(page).getByRole('img').last().boundingBox()
+  const tabs = await page.getByRole('navigation').boundingBox()
+  if (!last || !tabs) throw new Error('no photo or no tabs')
+  expect(last.y + last.height).toBeLessThanOrEqual(isWide(page) ? (page.viewportSize()?.height ?? 0) - 100 : tabs.y)
+})
+
+test('without its styles the page is there all the same', async ({ page, words, problems }) => {
+  await page.route(styles, (route) => route.abort())
+  await page.goto('./')
+  await expect(page.getByRole('link', { name: words.collections })).toBeVisible()
+  // The browser says that a file is missing, and Safari that the header, which
+  // has no fixed height now, grew with the date in it
+  await expect.poll(() => problems.length).toBeGreaterThan(0)
+  expect(problems.filter((p) => !/^console: .*(load|access control)|^error: ResizeObserver loop/i.test(p))).toEqual([])
+  problems.length = 0
+})
