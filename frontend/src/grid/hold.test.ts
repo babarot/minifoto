@@ -108,12 +108,12 @@ test('the heading of a day comes into sight when it is asked for', () => {
   if (!heading) throw new Error('no heading')
   const first = { index: heading.first, within: 0, y: view.covered }
   expect(heading.y - scrollFor(l, first, view)).toBe(view.covered - heading.height)
-  expect(heading.y - scrollFor(l, first, view, 'show')).toBe(view.covered)
+  expect(heading.y - scrollFor(l, { ...first, heading: 'show' }, view)).toBe(view.covered)
   // It is in sight already, or the photo is not in the first row of its day
   const lower = { ...first, y: 400 }
-  expect(scrollFor(l, lower, view, 'show')).toBe(scrollFor(l, lower, view))
+  expect(scrollFor(l, { ...lower, heading: 'show' }, view)).toBe(scrollFor(l, lower, view))
   const second = { ...first, index: heading.first + 3 }
-  expect(scrollFor(l, second, view, 'show')).toBe(scrollFor(l, second, view))
+  expect(scrollFor(l, { ...second, heading: 'show' }, view)).toBe(scrollFor(l, second, view))
 })
 
 test('when the list changed, a photo near the one before is found', () => {

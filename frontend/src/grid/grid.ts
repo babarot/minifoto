@@ -197,7 +197,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
       for (const day of days.values()) day.element.remove()
       days.clear()
     }
-    if (before || anchor) goBack(heading)
+    if (heading && anchor) anchor = { ...anchor, heading }
+    if (before || anchor) goBack()
     if (wasAt) startMoving(wasAt)
     else draw()
   }
@@ -205,9 +206,9 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   const viewNow = (): View => ({ scrollTop: place.scrollTop, height: place.clientHeight, covered: options.covered })
 
   /** Scrolls to where what is held is where it was. */
-  function goBack(heading?: 'show') {
+  function goBack() {
     if (!l || isHidden()) return
-    place.scrollTop = scrollFor(l, anchor, viewNow(), heading)
+    place.scrollTop = scrollFor(l, anchor, viewNow())
     own = place.scrollTop
     last = { at: performance.now(), top: own }
   }

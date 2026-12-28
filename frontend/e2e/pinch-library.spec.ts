@@ -120,3 +120,39 @@ test('the buttons move the photos, also when pressed again on the way', async ({
   expect(await inRow(page)).toBe(2)
   expect(await below(page, name)).toBe(0)
 })
+
+for (const way of ['buttons', 'pinch', 'width'] as const) {
+  test(`right after days got their headings, photos of another size do not hide them: ${way}`, async ({ page, words }) => {
+    test.skip(way === 'buttons' && !isWide(page), 'there are no buttons')
+    await open(page)
+    await scrollToRow(page, 2000)
+    await page.getByRole('button', { name: words.viewOptions }).click()
+    await page.getByRole('menuitemradio', { name: words.byDay, exact: true }).click()
+    await rest(page)
+    const heading = () =>
+      region(page).evaluate((e) => {
+        const bottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
+        const first = [...e.querySelectorAll('h2')].find((h) => h.getBoundingClientRect().bottom > bottom)
+        return { name: first?.textContent, top: Math.round((first?.getBoundingClientRect().top ?? 0) - bottom) }
+      })
+    const before = await heading()
+    // Or this test says nothing
+    expect(before.top).toBe(0)
+    if (way === 'buttons') await page.getByRole('button', { name: words.largerPhotos }).click()
+    else if (way === 'width') {
+      const { width = 0, height = 0 } = page.viewportSize() ?? {}
+      const high = await region(page).evaluate((e) => e.scrollHeight)
+      await page.setViewportSize({ width: width + 30, height })
+      await expect.poll(() => region(page).evaluate((e) => e.scrollHeight)).not.toBe(high)
+    } else {
+      const { x } = middleOf(page)
+      const y = await region(page).evaluate((e) => [...e.querySelectorAll('h2 + [role=img]')].map((p) => p.getBoundingClientRect()).find((b) => b.top > 60)?.top ?? 0)
+      await pinch(page, -30, { x, y: y + 1 })
+    }
+    await rest(page)
+    const after = await heading()
+    expect(after.name).toBe(before.name)
+    // What a pinch holds is a point of a photo, which grows from there
+    expect(Math.abs(after.top)).toBeLessThanOrEqual(way === 'pinch' ? 2 : 0)
+  })
+}

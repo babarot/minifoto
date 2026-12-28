@@ -18,6 +18,12 @@ export type Anchor = {
   /** From 0, the upper edge of the photo, to 1, the lower one. */
   within: number
   y: number
+  /**
+   * Has the heading of its day not left under the header, if the photo is
+   * right below it: for when the headings have just appeared. It is for as
+   * long as the photo is held, or the next change would hide the heading.
+   */
+  heading?: 'show'
 }
 
 /** The part of the list that is on the screen. covered is how much of it a header hides. */
@@ -53,16 +59,12 @@ export function holdTop(l: Layout, { scrollTop, height, covered }: View): Anchor
   return hold(l, index, line, scrollTop)
 }
 
-/**
- * Where to scroll so that what is held is where it was. With 'show', the
- * heading of its day is not left under the header, if the photo is right
- * below it: for when the headings have just appeared.
- */
-export function scrollFor(l: Layout, anchor: Anchor | undefined, view: View, heading?: 'show'): number {
+/** Where to scroll so that what is held is where it was, or its heading is in sight. */
+export function scrollFor(l: Layout, anchor: Anchor | undefined, view: View): number {
   if (!anchor) return 0
   const box = boxOf(l, anchor.index)
   let top = box.y + anchor.within * box.height - anchor.y
-  if (heading) {
+  if (anchor.heading) {
     const day = l.headingFirst.findLastIndex((first) => first <= anchor.index)
     if (day >= 0 && boxOf(l, at(l.headingFirst, day)).y === box.y) top = Math.min(top, at(l.headingTop, day) - view.covered)
   }
