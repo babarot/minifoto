@@ -10,6 +10,7 @@ declare global {
     drawing: Made
     grid: ReturnType<Made['createGrid']>
     place: HTMLElement
+    laid: { top: number | undefined; columns: number; times: number }
     count: { going: number; most: number; givenUp: number; silent: boolean }
   }
 }
@@ -410,6 +411,48 @@ test('days have headings, photos their own shape, and what is read stays', async
   const days = order.flatMap((o, i) => (o.day === null ? [] : [{ at: i, count: Number(/(\d+) photos?$/.exec(o.day)?.[1]) }]))
   expect(days.length).toBeGreaterThan(1)
   for (const [i, day] of days.slice(0, -1).entries()) expect((days[i + 1]?.at ?? 0) - day.at - 1).toBe(day.count)
+})
+
+test('it tells which photo is the first below the header, and how the list is laid out', async ({ grid }) => {
+  const covered = 50
+  await open(grid)
+  await grid.evaluate((height) => {
+    window.laid = { top: undefined, columns: 0, times: 0 }
+    window.grid.set({
+      covered: height,
+      look: (l, first) => {
+        // Where the row of the photo is on the screen, if it is the first of a row
+        const row = first === undefined ? -1 : l.rowFirst.indexOf(first)
+        const top = l.rowTop[row]
+        window.laid = { top: top === undefined ? undefined : top - window.place.scrollTop, columns: l.columns, times: window.laid.times + 1 }
+      },
+    })
+  }, covered)
+  const told = () => grid.evaluate(() => window.laid)
+  const firstBelow = async () => (await seen(grid)).find((p) => p.y + p.height > covered)?.y
+
+  // At the top, where the first row begins below the header
+  expect(await told()).toMatchObject({ top: covered, columns: 3 })
+  // The row that ends right at the header is hidden, and one pixel of it is enough to be seen
+  const height = (await seen(grid))[0]?.height ?? 0
+  for (const [top, y] of [
+    [height, covered + 2],
+    [height - 1, covered + 1 - height],
+    [2345, undefined],
+  ] as const) {
+    await scrollTo(grid, top)
+    const now = await told()
+    expect(now.top).toBe(await firstBelow())
+    if (y !== undefined) expect(now.top).toBe(y)
+  }
+
+  await grid.evaluate(() => window.grid.set({ columns: () => 5, dates: 'split' }))
+  const after = await told()
+  expect(after).toMatchObject({ top: await firstBelow(), columns: 5 })
+
+  // Hidden, nothing is in sight, and nothing is told
+  await show(grid, 'none')
+  expect((await told()).times).toBe(after.times)
 })
 
 test('scrolled up, the photos in the page are still in their order', async ({ grid }) => {

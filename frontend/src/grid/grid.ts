@@ -28,6 +28,18 @@ export type GridOptions = Pick<Options, 'shape' | 'dates' | 'bottom'> & {
   columns(width: number): number
   /** How much of the top a header hides, which is also left free above the first row. */
   covered: number
+  /**
+   * Is told with every frame drawn how the list is laid out, and which photo
+   * is the first in sight below the header, if there is one. This is on every
+   * scroll, so no more may follow from it than what really changed.
+   */
+  look?(l: Layout, first: number | undefined): void
+  /**
+   * Is told how many columns the reader has chosen in a list of this width.
+   * From then on columns() answers with them. It is not told of more columns
+   * that are there only because the list would be too high.
+   */
+  choose?(columns: number, width: number): void
 }
 
 export type Grid = {
@@ -241,6 +253,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     for (const url of gone) queue.drop(url)
     gone = []
     if (!stopRest) drawBlurs()
+    // Nothing is looked for unless someone wants to know
+    options.look?.(l, found.photos.find((box) => box.y + box.height > top + options.covered && box.y < top + height)?.index)
   }
 
   function readPictures() {
