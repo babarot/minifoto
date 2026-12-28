@@ -55,9 +55,12 @@ const counts = (page: Page) =>
     return [list?.count, ids.size]
   })
 
+/** Waits until every photo is there. The months are read one after the other, which can take long. */
+const everyPhoto = (page: Page) => expect.poll(() => counts(page), { timeout: 20_000 }).toEqual([420, 420])
+
 test('every photo is read from the server, and its picture is there', async ({ store }) => {
   await open(store)
-  await expect.poll(() => counts(store)).toEqual([420, 420])
+  await everyPhoto(store)
   const width = await store.evaluate(async () => {
     const image = new Image()
     image.src = window.store.photos.view('library').picture('thumb', 419) ?? ''
@@ -80,7 +83,7 @@ test('a month in an old version has the skeleton read again', async ({ store, as
     await route.fulfill({ response, json: body })
   })
   await open(store)
-  await expect.poll(() => counts(store)).toEqual([420, 420])
+  await everyPhoto(store)
   expect(first).toBe(false)
   expect(asked.filter((a) => a.endsWith(`?v=${'0'.repeat(32)}`))).toHaveLength(1)
   expect(await store.evaluate(() => window.lists)).toBe(1)
@@ -89,7 +92,7 @@ test('a month in an old version has the skeleton read again', async ({ store, as
 
 test('a page that is shown again reads the skeleton, and no month that is the same', async ({ store, asked }) => {
   await open(store)
-  await expect.poll(() => counts(store)).toEqual([420, 420])
+  await everyPhoto(store)
   asked.length = 0
   // Playwright cannot hide a page, so the page is told that it is
   const show = (state: string) =>

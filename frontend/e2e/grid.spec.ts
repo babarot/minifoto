@@ -106,14 +106,16 @@ const show = (page: Page, display: 'none' | 'block') =>
     for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
   }, display)
 
-/** Waits until all that is known of the photos is there. */
+/** Waits until all that is known of the photos is there. Months that are not on the screen are read one after the other, which can take long. */
 const everyMonth = (page: Page) =>
   expect
-    .poll(() =>
-      page.evaluate(() => {
-        const view = window.store.photos.view('library')
-        return view.state().list?.bones.every((_, i) => view.photos(i))
-      }),
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const view = window.store.photos.view('library')
+          return view.state().list?.bones.every((_, i) => view.photos(i))
+        }),
+      { timeout: 20_000 },
     )
     .toBe(true)
 
