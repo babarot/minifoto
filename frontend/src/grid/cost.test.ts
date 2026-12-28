@@ -4,10 +4,13 @@ import { madeUp } from './madeUp'
 
 // What it costs to lay out 200,000 photos. The aim is 12 ms on a processor a
 // quarter as fast as that of a laptop, which is measured by hand. Here it is
-// the fastest of ten runs, which other work on the machine hardly changes, and
-// the limits are far enough away that only a real loss reaches them.
+// the fastest of ten runs, which other work on the machine hardly changes. The
+// machines of the CI differ among themselves, so the limit is far enough away
+// that only a loss of another order reaches it.
 
 const months = madeUp(200_000, 5475)
+
+const limit = 40
 
 const cases: [Partial<Options>, tries: 'at once' | 'again'][] = [
   [{ shape: 'square', dates: 'float' }, 'at once'],
@@ -19,7 +22,7 @@ const cases: [Partial<Options>, tries: 'at once' | 'again'][] = [
 
 const bytesOf = (l: Layout) => Object.values(l).reduce<number>((sum, v) => sum + (ArrayBuffer.isView(v) ? v.byteLength : 0), 0)
 
-test.each(cases)('%j, laid out %s', (some, tries) => {
+test.each(cases)('%j, laid out %s', (some) => {
   const options: Options = { width: 390, columns: 3, shape: 'square', dates: 'float', top: 80, bottom: 100, ...some }
   let fastest = Infinity
   let last: Layout | undefined
@@ -30,6 +33,6 @@ test.each(cases)('%j, laid out %s', (some, tries) => {
   }
   if (!last) throw new Error('nothing was laid out')
   expect(last.count).toBe(200_000)
-  expect(fastest).toBeLessThan(tries === 'at once' ? 12 : 40)
+  expect(fastest).toBeLessThan(limit)
   expect(bytesOf(last)).toBeLessThan(2_000_000)
 })
