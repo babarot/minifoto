@@ -4,13 +4,16 @@ import { defaultColumns, isNarrow } from '@/grid/columns'
 import { createGrid } from '@/grid/grid'
 import { words } from '@/messages'
 import { photos } from '@/photos'
+import { onAgain } from '@/stores/again'
 import { useLooks } from '@/stores/looks'
+import { keepPlace, placeOfList } from '@/stores/places'
 import { Header } from '@/ui/Header'
 import { useWide } from '@/ui/wide'
 import { createCaps } from './caps'
 import { ColumnButtons, keepColumns } from './ColumnButtons'
 import { Heading } from './Heading'
 import { LookMenu } from './LookMenu'
+import { findPlace, placeIn } from './place'
 import { createShown } from './shown'
 import styles from './PhotoGrid.module.css'
 
@@ -53,21 +56,40 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
     }
     measure()
     const bottom = Number.parseFloat(getComputedStyle(here).scrollPaddingBottom) || 0
-    const grid = createGrid(here, view, { ...looks(), columns, covered, bottom, look: shown.look, choose: keepColumns })
+    const grid = createGrid(here, view, {
+      ...looks(),
+      columns,
+      covered,
+      bottom,
+      look: shown.look,
+      choose: keepColumns,
+      start: (found) => {
+        const kept = placeOfList(of)
+        return kept && findPlace(found, kept)
+      },
+    })
     const sizes = new ResizeObserver(() => {
       if (measure()) grid.set({ covered })
     })
     sizes.observe(over)
     const stopLooks = useLooks.subscribe(() => grid.set(looks()))
     const removeCaps = createCaps(here, view, shown)
+    const stopAgain = onAgain(() => {
+      const isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches
+      here.scrollTo({ top: 0, behavior: isCalm ? 'auto' : 'smooth' })
+    })
     return () => {
+      // The element is still in the page here, and knows where it is scrolled to
+      const l = shown.layout()
+      if (l) keepPlace(of, placeIn(l, { scrollTop: here.scrollTop, height: here.clientHeight, covered }))
+      stopAgain()
       stopLooks()
       removeCaps()
       sizes.disconnect()
       grid.close()
       shown.clear()
     }
-  }, [view, shown])
+  }, [of, view, shown])
 
   const message = trouble ? words.cannotLoadPhotos : !list ? words.loadingPhotos : list.count === 0 ? words.noPhotos : ''
   const isOver = list !== undefined && list.count > 0
