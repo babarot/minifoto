@@ -52,13 +52,13 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     test('the back of the browser closes it, and forward opens it again', async ({ page }) => {
       const photos = await openList(page)
       await openPhoto(page, 2)
-      const url = inURL(page)
+      const url = await inURL(page)
       await page.goBack()
       await isClosed(page)
       expect(await focused(page)).toBe(photos[2]?.name)
       await page.goForward()
       await isOpen(page)
-      expect(inURL(page)).toBe(url)
+      expect(await inURL(page)).toBe(url)
       await shows(page, photos[2])
     })
   })
@@ -126,7 +126,7 @@ test('gone back as soon as it is opened, it closes', async ({ page }) => {
 test('gone forward while it closes, it is open again', async ({ page }) => {
   const photos = await openList(page)
   await openPhoto(page, 2)
-  const url = inURL(page)
+  const url = await inURL(page)
   await viewer(page).evaluate(async (e) => {
     const told = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
     e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
@@ -141,7 +141,7 @@ test('gone forward while it closes, it is open again', async ({ page }) => {
   })
   await isOpen(page)
   await shows(page, photos[2])
-  expect(inURL(page)).toBe(url)
+  expect(await inURL(page)).toBe(url)
   await page.keyboard.press('Escape')
   await isClosed(page)
 })

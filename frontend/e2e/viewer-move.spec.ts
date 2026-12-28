@@ -28,20 +28,16 @@ test('a finger or the mouse goes on and back, and stops at the first one', async
 
 test('the arrow keys go on, the URL with them, and a reload shows the same photo', async ({ page }) => {
   const photos = await openList(page)
+  await openPhoto(page, 4)
+  const url = await inURL(page)
+  await page.keyboard.press('Escape')
+  await isClosed(page)
   await openPhoto(page, 0)
-  const first = inURL(page)
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowLeft')
   await shows(page, photos[4])
-  await expect.poll(() => inURL(page)).not.toBe(first)
   // The last one is written a little later
-  await expect
-    .poll(async () => {
-      const now = inURL(page)
-      await page.waitForTimeout(300)
-      return now === inURL(page)
-    })
-    .toBe(true)
+  await expect.poll(() => inURL(page)).toBe(url)
   await page.reload()
   await shows(page, photos[4])
   // One step back is the list, however many photos there were
@@ -52,9 +48,9 @@ test('the arrow keys go on, the URL with them, and a reload shows the same photo
 test('it goes on into the next month', async ({ page }) => {
   await openList(page)
   await openPhoto(page, 0)
-  const month = () => inURL(page)?.split('/')[0]
-  const from = month()
-  for (let i = 0; i < 60 && month() === from; i++) {
+  const month = async () => (await inURL(page))?.split('/')[0]
+  const from = await month()
+  for (let i = 0; i < 60 && (await month()) === from; i++) {
     await page.keyboard.press('ArrowRight')
     await page.waitForTimeout(20)
   }

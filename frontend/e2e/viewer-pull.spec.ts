@@ -34,7 +34,7 @@ test('pulled down a little, the list is seen, and hidden again when it is let go
   await isOpen(page)
   expect(await behind(page)).toEqual({ color: 1, isList: false })
   await shows(page, photos[4])
-  expect(inURL(page)).toBeDefined()
+  expect(await inURL(page)).toBeDefined()
 })
 
 test('pulled down far, it goes back into the list, also after others', async ({ page, isMobile, browserName }) => {

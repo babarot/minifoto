@@ -15,7 +15,7 @@ test('a photo that is pressed fills the screen, sharp, with when it was taken', 
   expect(Math.min(Math.abs((frame?.width ?? 0) - width), Math.abs((frame?.height ?? 0) - height))).toBeLessThan(1)
   await expect(viewer(page).getByRole('button', { name: words.close })).toBeVisible()
   await expect(viewer(page).locator('p').first()).toHaveText(/\d.*\d:\d\d/)
-  expect(inURL(page)).toMatch(/^\d{4}-\d\d\/[0-9a-f-]{36}$/)
+  expect(await inURL(page)).toMatch(/^\d{4}-\d\d\/[0-9a-f-]{36}$/)
 })
 
 test('closed by its button, the list is where it was', async ({ page, words }) => {

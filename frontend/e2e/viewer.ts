@@ -73,11 +73,11 @@ export const allLarge = (page: Page, count: number) =>
 export async function isClosed(page: Page) {
   await expect(viewer(page)).toHaveCount(0)
   await expect(region(page)).toBeVisible()
-  expect(inURL(page)).toBeUndefined()
+  expect(await inURL(page)).toBeUndefined()
 }
 
 /** The month and the ID in the URL. */
-export const inURL = (page: Page) => /photo\/([^/]+\/[^/?]+)$/.exec(page.url())?.[1]
+export const inURL = async (page: Page) => /photo\/([^/]+\/[^/?]+)$/.exec(await page.evaluate(() => location.pathname))?.[1]
 
 /** What has the focus in the list. */
 export const focused = (page: Page) => page.evaluate(() => document.activeElement?.closest('[role=region] button')?.ariaLabel)
