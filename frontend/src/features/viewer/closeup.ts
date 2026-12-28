@@ -251,6 +251,21 @@ export function createCloseup(dialog: HTMLElement, around: Around) {
     turn(by: Point) {
       if (!pinch && isZoomed()) put(kept({ scale: at.scale, x: at.x - by.x, y: at.y - by.y }, fit, screen, limit))
     },
+    /** Keys have it so many times as large, around the middle of the screen. */
+    by(times: number) {
+      if (pinch || !canZoom()) return
+      measure()
+      const size = Math.min(at.scale * times, limit)
+      if (isWhole(size)) return home()
+      hide()
+      const middle = { x: 0, y: 0 }
+      put(kept(placed(size, under(at, middle), middle), fit, screen, limit), true)
+    },
+    /** Keys have more of it seen that way, by a part of the screen. */
+    shift(way: Point, part: number) {
+      if (pinch || !isZoomed()) return
+      put(kept({ scale: at.scale, x: at.x - way.x * part * screen.width, y: at.y - way.y * part * screen.height }, fit, screen, limit), true)
+    },
     /** The screen has another size. What was in the middle of it stays there. */
     resize() {
       const old = fit.width

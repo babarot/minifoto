@@ -4,6 +4,7 @@ import { centerOf, go, infoOf, isBare, lift, near, openOf, play, pointAt, press,
 import { expect, test } from './fixture'
 import { region } from './library'
 import { Fingers, send } from './pinch'
+import { goesOn, openVideo } from './video'
 import { focused, inURL, isClosed, isOpen, openList, openPhoto, rest, shows, viewer } from './viewer'
 
 // A photo that is looked at closely.
@@ -580,6 +581,74 @@ test('pinched while it still goes back up, it stays zoomed', async ({ page }) =>
   await isOpen(page)
   expect((await seen(page)).scale).toBeGreaterThan(1.5)
   await shows(page, photos[at])
+})
+
+test('keys zoom it around the middle of the screen, and move it with Shift', async ({ page }) => {
+  const { photos, at } = await openOf(page, 'image/jpeg')
+  const all = await seen(page)
+  const { width } = page.viewportSize() ?? { width: 0 }
+  // There is nothing to move yet, and it is none of the keys that go on
+  await page.keyboard.press('Shift+ArrowRight')
+  await rest(page)
+  expect(await seen(page)).toEqual(all)
+  const before = await pointAt(page, centerOf(page))
+  for (const key of ['+', '=', '+']) await page.keyboard.press(key)
+  await rest(page)
+  expect((await seen(page)).scale).toBeCloseTo(Math.min(1.5 ** 3, Math.max(3, 4000 / all.width)), 1)
+  near(await pointAt(page, centerOf(page)), before)
+  expect(await isBare(page)).toBe(true)
+
+  const from = await seen(page)
+  await page.keyboard.press('Shift+ArrowRight')
+  await rest(page)
+  expect(from.x - (await seen(page)).x).toBeCloseTo(width / 4, 0)
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await rest(page)
+  expect((await seen(page)).x).toBeCloseTo(0, 0)
+  await shows(page, photos[at])
+
+  for (let i = 0; i < 4; i++) await page.keyboard.press('-')
+  await rest(page)
+  expect(await seen(page)).toEqual(all)
+  expect(await isBare(page)).toBe(false)
+})
+
+test('no key zooms a video, and its slider keeps those it has', async ({ page, words }) => {
+  await openVideo(page, words)
+  await goesOn(page)
+  const slider = viewer(page).getByRole('slider')
+  for (const where of [viewer(page), slider]) {
+    await where.focus()
+    const isTaken = await where.evaluate((e) =>
+      [['+', false], ['=', false], ['-', false], ['ArrowUp', true], ['ArrowDown', true], ['ArrowLeft', true], ['ArrowRight', true]].map(([key, shiftKey]) => {
+        const event = new KeyboardEvent('keydown', { key: String(key), shiftKey: shiftKey === true, bubbles: true, cancelable: true })
+        e.dispatchEvent(event)
+        return event.defaultPrevented
+      }),
+    )
+    expect(isTaken).not.toContain(true)
+  }
+  await page.keyboard.press('+')
+  await rest(page)
+  expect((await seen(page)).scale).toBeCloseTo(1)
+  expect(await isBare(page)).toBe(false)
+  await goesOn(page)
+})
+
+test('the zoom of the browser keeps its keys', async ({ page }) => {
+  await openOf(page, 'image/jpeg')
+  const isTaken = await viewer(page).evaluate((e) =>
+    ['ctrlKey', 'metaKey', 'altKey'].flatMap((held) =>
+      ['+', '=', '-'].map((key) => {
+        const event = new KeyboardEvent('keydown', { key, [held]: true, bubbles: true, cancelable: true })
+        e.dispatchEvent(event)
+        return event.defaultPrevented
+      }),
+    ),
+  )
+  expect(isTaken).not.toContain(true)
+  await rest(page)
+  expect((await seen(page)).scale).toBeCloseTo(1)
 })
 
 test.describe('with less motion', () => {

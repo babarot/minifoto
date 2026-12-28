@@ -31,6 +31,17 @@ const patience = 1000
 /** How long after a press on the list another one may be the second of the two, in milliseconds. */
 const twice = 500
 
+/** How many times as large a key has the photo, and which part of the screen another one moves it by. */
+const byKey = 1.5
+const partByKey = 0.25
+const sizes: Partial<Record<string, number>> = { '+': byKey, '=': byKey, '-': 1 / byKey }
+const ways: Partial<Record<string, { x: number; y: number }>> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+}
+
 export type Parts = {
   dialog: HTMLDialogElement
   /** The color behind the photo. It has the fingers: photos come and go. */
@@ -710,11 +721,31 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     wheel.rest(event.timeStamp)
   }
 
-  const sizes = new ResizeObserver(() => {
+  /** The arrows alone go on to other photos, so they move it with Shift. */
+  function onKey(event: KeyboardEvent) {
+    // The browser has a zoom of its own
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    const times = sizes[event.key]
+    const way = event.shiftKey ? ways[event.key] : undefined
+    if (!times && !way) return
+    // A video is not zoomed, and its slider has keys of its own
+    if (slides.get(n)?.photo?.isVideo) return
+    event.preventDefault()
+    if (phase === 'opening') opened()
+    if (phase !== 'open') return
+    press++
+    letGo?.()
+    if (isPulled) putBack()
+    settle()
+    if (times) closeup.by(times)
+    else if (way) closeup.shift(way, partByKey)
+  }
+
+  const resized = new ResizeObserver(() => {
     if (closeup.isZoomed()) letGo?.()
     closeup.resize()
   })
-  sizes.observe(dialog)
+  resized.observe(dialog)
 
   const stops = [
     view.watch(onList),
@@ -785,6 +816,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   ]
   document.addEventListener('visibilitychange', onPage)
   dialog.addEventListener('wheel', onWheel, { passive: false })
+  dialog.addEventListener('keydown', onKey)
 
   return {
     open,
@@ -824,9 +856,10 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     },
     stop() {
       for (const stop of stops) stop()
-      sizes.disconnect()
+      resized.disconnect()
       document.removeEventListener('visibilitychange', onPage)
       dialog.removeEventListener('wheel', onWheel)
+      dialog.removeEventListener('keydown', onKey)
       leaving?.stopWaiting()
       leaving = undefined
       phase = 'closed'
