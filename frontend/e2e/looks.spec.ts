@@ -36,9 +36,12 @@ test('the menu says what is chosen, and is on the screen', async ({ page, words 
   await expect(menu(page, words).getByRole('group', { name: words.shape }).getByRole('menuitemradio')).toHaveCount(2)
   await expect(menu(page, words).getByRole('group', { name: words.dates }).getByRole('menuitemradio')).toHaveCount(2)
   await expect(menu(page, words)).toBeInViewport({ ratio: 1 })
+  // On a wide screen there are buttons for the size
+  const sizes = menu(page, words).getByRole('group', { name: words.photoSize }).getByRole('menuitem')
+  await expect(sizes).toHaveText(isWide(page) ? [] : [words.smaller, words.larger])
   if (isWide(page)) return
   // It grows to its size
-  for (const item of await items.all()) await expect.poll(async () => (await item.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  for (const item of [...(await sizes.all()), ...(await items.all())]) await expect.poll(async () => (await item.boundingBox())?.height).toBeGreaterThanOrEqual(44)
 })
 
 test('a click outside only closes the menu', async ({ page, words }) => {
@@ -59,13 +62,15 @@ test('a click outside only closes the menu', async ({ page, words }) => {
 test('the keys do all there is in the menu', async ({ page, words }) => {
   await open(page)
   const item = (name: string) => menu(page, words).getByRole('menuitemradio', { name, exact: true })
+  // What is above it is for narrow screens
+  const first = isWide(page) ? item(words.square) : menu(page, words).getByRole('menuitem', { name: words.smaller })
   await button(page, words).focus()
   await page.keyboard.press('Enter')
-  await expect(item(words.square)).toBeFocused()
+  await expect(first).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(item(words.byDay)).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await expect(item(words.square)).toBeFocused()
+  await expect(first).toBeFocused()
   await page.keyboard.press('End')
   await expect(item(words.byDay)).toBeFocused()
   await page.keyboard.press('Home')
@@ -75,8 +80,10 @@ test('the keys do all there is in the menu', async ({ page, words }) => {
   expect(await kept(page)).toBeNull()
 
   await page.keyboard.press('Enter')
-  await expect(item(words.square)).toBeFocused()
-  await page.keyboard.press('ArrowDown')
+  await expect(first).toBeFocused()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowUp')
+  await expect(item(words.ownShape)).toBeFocused()
   await page.keyboard.press('Space')
   await expect(button(page, words)).toBeFocused()
   expect(await kept(page)).toMatchObject({ shape: 'ratio' })
@@ -93,8 +100,8 @@ test('a click on the name of a group does not take the keys from the menu', asyn
   await open(page)
   await button(page, words).click()
   await menu(page, words).getByText(words.shape, { exact: true }).click()
-  await page.keyboard.press('ArrowDown')
-  await expect(menu(page, words).getByRole('menuitemradio', { name: words.ownShape, exact: true })).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(menu(page, words).getByRole('menuitemradio', { name: words.byDay, exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu(page, words)).toHaveCount(0)
   await expect(button(page, words)).toBeFocused()
@@ -207,26 +214,65 @@ test('the buttons make the photos larger and smaller, to the last step', async (
   expect(await inRow(page)).toBe(16)
 })
 
+test('on a phone the menu makes the photos larger and smaller, and stays open', async ({ page, words }) => {
+  test.skip(isWide(page), 'there are buttons')
+  await open(page)
+  const name = await scrollToRow(page, 2000)
+  expect(await inRow(page)).toBe(3)
+  await button(page, words).click()
+  const [smaller, larger] = [words.smaller, words.larger].map((to) => menu(page, words).getByRole('menuitem', { name: to, exact: true }))
+  if (!smaller || !larger) throw new Error('no items')
+  await larger.click()
+  await expect.poll(() => inRow(page)).toBe(2)
+  await rest(page)
+  expect(await below(page, name)).toBe(0)
+  // The keys go on from what was pressed
+  await expect(larger).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => inRow(page)).toBe(1)
+  await expect(larger).toBeDisabled()
+  expect(await kept(page)).toMatchObject({ columns: { narrow: 1 } })
+
+  // The keys do the same, and stay on an item that can do no more
+  await page.keyboard.press('Home')
+  await expect(smaller).toBeFocused()
+  for (const columns of [2, 3, 5, 7, 9, 9]) {
+    await page.keyboard.press('Enter')
+    await expect.poll(() => inRow(page)).toBe(columns)
+  }
+  await expect(smaller).toBeDisabled()
+  await expect(smaller).toBeFocused()
+  await expect(larger).toBeEnabled()
+  await expect(menu(page, words)).toBeVisible()
+  expect(await kept(page)).toMatchObject({ columns: { narrow: 9 } })
+  await page.keyboard.press('Escape')
+  await expect(button(page, words)).toBeFocused()
+})
+
 test('photos cannot be larger than the list may be high, and what was wanted is kept', async ({ page, words }) => {
-  test.skip(!isWide(page), 'there are no buttons')
-  // 200,000 squares are too high in two columns
+  // 200,000 squares are too high in two columns, on a phone as well
   const ratios = Buffer.alloc(50_000, 128).toString('base64')
   const months = ['2041-06', '2041-05', '2041-04', '2041-03'].map((month) => ({ month, version: '0'.repeat(32), days: [[1, 50_000]], ratios }))
   await page.route('**/api/view/library', (route) => route.fulfill({ json: { ready: true, pictures: '0', months } as unknown as Skeleton }))
   // Only the places are looked at
   await page.route('**/api/view/library/*', () => {})
-  await keep(page, '{"columns":{"wide":1}}')
+  await keep(page, '{"columns":{"wide":1,"narrow":1}}')
   await page.goto('./')
-  await expect.poll(() => inRow(page)).toBe(3)
-  const [smaller, larger] = [page.getByRole('button', { name: words.smallerPhotos }), page.getByRole('button', { name: words.largerPhotos })]
+  await expect.poll(() => inRow(page)).toBeGreaterThan(1)
+  const columns = await inRow(page)
+  if (!isWide(page)) await button(page, words).click()
+  const [smaller, larger] = isWide(page)
+    ? [page.getByRole('button', { name: words.smallerPhotos }), page.getByRole('button', { name: words.largerPhotos })]
+    : [page.getByRole('menuitem', { name: words.smaller, exact: true }), page.getByRole('menuitem', { name: words.larger, exact: true })]
   await expect(larger).toBeDisabled()
   await larger.focus()
   await page.keyboard.press('Enter')
-  expect(await kept(page)).toEqual({ columns: { wide: 1 } })
+  expect(await kept(page)).toEqual({ columns: { wide: 1, narrow: 1 } })
   await smaller.click()
-  await expect.poll(() => inRow(page)).toBe(5)
+  await expect.poll(() => inRow(page)).toBeGreaterThan(columns)
   await expect(larger).toBeEnabled()
-  expect(await kept(page)).toMatchObject({ columns: { wide: 5 } })
+  const other = await inRow(page)
+  expect(await kept(page)).toMatchObject({ columns: isWide(page) ? { wide: other, narrow: 1 } : { wide: 1, narrow: other } })
 })
 
 test('nothing in the header lies over another, also where it is narrowest', async ({ page }) => {

@@ -26,6 +26,10 @@ export const en = {
   smallerPhotos: 'Smaller photos',
   largerPhotos: 'Larger photos',
   viewOptions: 'View options',
+  /** In the menu, for the two below it. */
+  photoSize: 'Photo size',
+  smaller: 'Smaller',
+  larger: 'Larger',
   /** Whether photos are cut. */
   shape: 'Photo layout',
   square: 'Square',

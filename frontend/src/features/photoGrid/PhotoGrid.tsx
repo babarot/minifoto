@@ -10,11 +10,12 @@ import { keepPlace, placeOfList } from '@/stores/places'
 import { Header } from '@/ui/Header'
 import { useWide } from '@/ui/wide'
 import { createCaps } from './caps'
-import { ColumnButtons, keepColumns } from './ColumnButtons'
+import { ColumnButtons } from './ColumnButtons'
 import { Heading } from './Heading'
 import { LookMenu } from './LookMenu'
 import { findPlace, placeIn } from './place'
 import { createShown } from './shown'
+import { keepColumns } from './size'
 import styles from './PhotoGrid.module.css'
 
 /** How many columns are wanted now: the grid asks again after every choice. */
@@ -98,7 +99,7 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
       <Header ref={header}>
         <Heading shown={shown} title={title} count={list?.count} floats={floats} />
         {hasButtons && <ColumnButtons shown={shown} />}
-        <LookMenu />
+        <LookMenu shown={shown} hasSizes={!hasButtons} />
       </Header>
       {/* It can be scrolled with the keys only if it can have the focus */}
       <div ref={place} className={styles.place} role="region" aria-label={list ? words.photoCount(list.count) : words.library} tabIndex={0} />

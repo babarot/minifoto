@@ -45,7 +45,7 @@
   }
 }
 
-.choice + .choice {
+.group + .group {
   margin-top: var(--space-xs);
   padding-top: var(--space-xs);
   border-top: 1px solid var(--color-line);
@@ -81,12 +81,17 @@
   visibility: hidden;
 }
 
-.item:active {
+.item[aria-disabled='true'] {
+  color: var(--color-text-off);
+  cursor: default;
+}
+
+.item:not([aria-disabled='true']):active {
   background: var(--color-line);
 }
 
 @media (hover: hover) {
-  .item:hover {
+  .item:not([aria-disabled='true']):hover {
     background: var(--color-line);
   }
 }
