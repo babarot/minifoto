@@ -1,5 +1,5 @@
 import { expect, test } from './fixture'
-import { below, isWide, open, ready, region, scrollToRow } from './library'
+import { below, isWide, open, ready, region, scrollBy, scrollToRow } from './library'
 
 for (const [how, back] of [
   ['the tab', (page, words) => page.getByRole('link', { name: words.library }).click()],
@@ -9,7 +9,7 @@ for (const [how, back] of [
     await open(page)
     const name = await scrollToRow(page, 3000)
     // Not only a row that begins there
-    await region(page).evaluate((e) => void (e.scrollTop -= 30))
+    await scrollBy(page, -30)
     await expect.poll(() => below(page, name)).toBe(30)
     for (let i = 0; i < 2; i++) {
       await page.getByRole('link', { name: words.collections }).click()

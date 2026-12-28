@@ -1,11 +1,11 @@
 import { expect, test } from './fixture'
-import { isWide, open, region, seen } from './library'
+import { isWide, open, region, scrollTo, seen } from './library'
 
 test('the header has the date of the first photo below it, wherever the list is', async ({ page }) => {
   await open(page)
   const dates = new Set<string>()
   for (const part of [0, 0.3, 0.62, 1]) {
-    await region(page).evaluate((e, p) => void (e.scrollTop = p * e.scrollHeight), part)
+    await scrollTo(page, part * (await region(page).evaluate((e) => e.scrollHeight)))
     await expect(async () => {
       const { lines, name } = await seen(page)
       const [date = '', year = ''] = lines
@@ -51,7 +51,7 @@ test('the photos start below the header and pass under it, and the page itself d
   expect(top).toBe(bottom)
   await page.evaluate(() => scrollBy(0, 500))
   expect(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight - innerHeight])).toEqual([0, 0])
-  await region(page).evaluate((e) => void (e.scrollTop = 300))
+  await scrollTo(page, 300)
   await expect
     .poll(() => page.evaluate(() => Math.min(...[...document.querySelectorAll('[role=region] [role=img]')].map((e) => e.getBoundingClientRect().top))))
     .toBeLessThan(0)
@@ -91,7 +91,7 @@ test('the tabs are at the bottom of a phone, and in the header of a wide screen'
     for (const link of await page.getByRole('navigation').getByRole('link').all()) expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   }
   // The last photos can be scrolled out from behind them
-  await region(page).evaluate((e) => void (e.scrollTop = e.scrollHeight))
+  await scrollTo(page, await region(page).evaluate((e) => e.scrollHeight))
   await expect(region(page).getByRole('img', { name: /2020/ }).last()).toBeInViewport({ ratio: 1 })
   const last = await region(page).getByRole('img').last().boundingBox()
   expect((last?.y ?? Infinity) + (last?.height ?? 0)).toBeLessThanOrEqual(isWide(page) ? height : tabs.y)
