@@ -36,3 +36,13 @@ export function nextColumns(width: number, columns: number, by: 1 | -1): number 
   const now = allowed(width, columns)
   return all[all.indexOf(now) + by] ?? now
 }
+
+/**
+ * How far apart fingers have to go for a step: a little, so that several
+ * steps fit into one pinch, and enough that none comes by itself.
+ */
+const apart = 1.28
+const together = 0.78
+
+/** The step to take when fingers are this many times as far apart as at the last one. Photos grow with them, so there are fewer. */
+export const stepOf = (scale: number): 1 | -1 | 0 => (scale > apart ? -1 : scale < together ? 1 : 0)

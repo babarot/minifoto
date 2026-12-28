@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { allowed, defaultColumns, nextColumns, stepsFor } from './columns'
+import { allowed, defaultColumns, nextColumns, stepOf, stepsFor } from './columns'
 
 test('a narrow screen stops where photos get smaller than a finger', () => {
   expect(stepsFor(599)).toEqual([1, 2, 3, 5, 7, 9])
@@ -36,4 +36,16 @@ test('a number that is no step becomes the next larger one, or the last', () => 
   expect(allowed(390, 0)).toBe(1)
   expect(allowed(1440, 100)).toBe(16)
   expect(nextColumns(390, 16, -1)).toBe(7)
+})
+
+test.each([
+  [1.28, 0],
+  [1.29, -1],
+  [4, -1],
+  [0.78, 0],
+  [0.77, 1],
+  [0.1, 1],
+  [1, 0],
+] as const)('fingers %f times as far apart take %d steps to more columns', (scale, step) => {
+  expect(stepOf(scale)).toBe(step)
 })
