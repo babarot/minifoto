@@ -70,6 +70,45 @@ test('real fingers change the columns, and the photo between them stays', async 
   expect(await isAt(page, name, y)).toBe(true)
 })
 
+test('a pinch on the title changes the columns as well', async ({ page }) => {
+  await open(page)
+  await scrollTo(page, 2000)
+  const before = await inRow(page)
+  const { x, y, width, height } = (await page.getByRole('heading', { level: 1 }).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+  const isKept = await page.evaluate(
+    ([clientX, clientY]) => {
+      // The header lets through what is not on a button, so it is for what is below
+      const turn = new WheelEvent('wheel', { ctrlKey: true, deltaY: -30, clientX, clientY, bubbles: true, cancelable: true })
+      document.elementFromPoint(clientX, clientY)?.dispatchEvent(turn)
+      return turn.defaultPrevented
+    },
+    [x + width / 2, y + height / 2] as const,
+  )
+  expect(isKept).toBe(true)
+  await rest(page)
+  expect(await inRow(page)).toBeLessThan(before)
+})
+
+for (const [from, y, by] of [
+  ['the photos', 600, -300],
+  ['the header', 40, 300],
+] as const) {
+  test(`one finger scrolls the photos and changes no columns, from ${from}`, async ({ page, browserName, isMobile }) => {
+    test.skip(browserName !== 'chromium' || !isMobile, 'only Chromium can be given real fingers')
+    await open(page)
+    await scrollTo(page, 2000)
+    const before = await inRow(page)
+    const fingers = await Fingers.of(page)
+    await fingers.down([180, y])
+    await fingers.to([[180, y + by]])
+    await fingers.up()
+    // The finger has to go a little before it is a scroll
+    const gone = () => region(page).evaluate((e) => e.scrollTop - 2000)
+    await expect.poll(async () => (await gone()) * -Math.sign(by)).toBeGreaterThan(200)
+    expect(await inRow(page)).toBe(before)
+  })
+}
+
 test('behind the open menu nothing changes, and the page is not zoomed', async ({ page, words, browserName, isMobile }) => {
   await open(page)
   const before = await inRow(page)
