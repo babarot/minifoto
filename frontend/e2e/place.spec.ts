@@ -104,6 +104,7 @@ for (const [what, one, other] of [
       const topOf = () => region(page).evaluate((e) => e.scrollTop)
       await turn(page, other)
       expect(await topOf()).toBe(0)
+      await named(region(page))
       const first = await seen(page)
       expect(first.top).toBe(first.bottom)
       await turn(page, one)

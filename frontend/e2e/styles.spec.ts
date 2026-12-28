@@ -1,5 +1,6 @@
 import { expect, test } from './fixture'
 import { isWide, open, region, scrollTo, seen } from './library'
+import { named } from './named'
 
 const styles = /\/assets\/index-[^/]*\.css$/
 
@@ -12,6 +13,7 @@ test('the page is laid out as ever when its styles come late', async ({ page }) 
     await route.continue()
   })
   await open(page)
+  await named(region(page))
   // The first row begins below the header, and the last one ends above the tabs
   const { top, bottom } = await seen(page)
   expect(top).toBe(bottom)

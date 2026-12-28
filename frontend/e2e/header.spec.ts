@@ -48,6 +48,7 @@ test('scrolling changes nothing but the date, and only with the day', async ({ p
 
 test('the photos start below the header and pass under it, and the page itself does not scroll', async ({ page }) => {
   await open(page)
+  await named(region(page))
   const { top, bottom } = await seen(page)
   expect(top).toBe(bottom)
   await page.evaluate(() => scrollBy(0, 500))
