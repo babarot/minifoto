@@ -24,6 +24,18 @@ export type List = {
   readonly pictures: string
 }
 
+/** What is told when a view has another List. */
+export type ListChange = {
+  readonly from: List
+  readonly to: List
+  /**
+   * The index in to of the photo that has this index in from. It is undefined
+   * when that is not certain: the photo is gone, or its month changed and was
+   * not read before and after.
+   */
+  place(index: number): number | undefined
+}
+
 /** Makes a List of a skeleton. The months that are in known as well are taken from there. */
 export function makeList(found: Skeleton, known: readonly Bone[] = []): List {
   const same = new Map(known.map((bone) => [keyOf(bone), bone]))
