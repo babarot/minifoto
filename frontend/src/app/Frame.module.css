@@ -43,7 +43,7 @@
 
 .tabs a[aria-current='page'] {
   background: var(--color-line);
-  color: var(--color-accent);
+  color: var(--color-tab);
 }
 
 .tabs a:focus-visible {

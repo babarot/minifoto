@@ -100,3 +100,45 @@ test('the tabs are at the bottom of a phone, and in the header of a wide screen'
   const title = await page.getByRole('heading', { name: words.collections }).boundingBox()
   expect(title?.y).toBeLessThan(head.y + head.height)
 })
+
+test.describe('in the dark', () => {
+  test.use({ colorScheme: 'dark' })
+
+  test('the tab that is open can be read over dark photos and strong colors', async ({ page }) => {
+    test.skip(isWide(page), 'there the photos hardly shine through')
+    await open(page)
+    const tab = page.getByRole('navigation').getByRole('link').first()
+    await expect(tab).toHaveAttribute('aria-current', 'page')
+    const box = await tab.boundingBox()
+    if (!box) throw new Error('no tab')
+    // Beside the word, still on what is around it
+    const clip = { x: Math.round(box.x + 9), y: Math.round(box.y + box.height / 2), width: 1, height: 1 }
+    for (const color of ['#000', '#808080', '#f00', '#00f']) {
+      // Over the photos and below the tabs
+      await page.evaluate((to) => {
+        const paint = document.querySelector<HTMLElement>('#paint') ?? document.createElement('div')
+        paint.id = 'paint'
+        paint.style.cssText = `position:absolute;inset:0;background:${to}`
+        document.querySelector('main')?.append(paint)
+      }, color)
+      const png = [...(await page.screenshot({ clip }))]
+      const contrast = await tab.evaluate(async (e, bytes) => {
+        const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+        const context = new OffscreenCanvas(1, 1).getContext('2d')
+        if (!context) throw new Error('no canvas')
+        // How bright a color is, as WCAG has it
+        const light = () => {
+          const [r = 0, g = 0, b = 0] = [...context.getImageData(0, 0, 1, 1).data].map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        context.drawImage(image, 0, 0, 1, 1)
+        const behind = light()
+        context.fillStyle = getComputedStyle(e).color
+        context.fillRect(0, 0, 1, 1)
+        const word = light()
+        return (Math.max(word, behind) + 0.05) / (Math.min(word, behind) + 0.05)
+      }, png)
+      expect(contrast, color).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
