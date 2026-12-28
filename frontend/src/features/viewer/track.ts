@@ -53,6 +53,8 @@ export type Track = {
   arrive(to: Address | undefined, isShown: boolean): void
   /** What is shown now, for whatever is to be put into it. */
   current(): Slide | undefined
+  /** Has something run whenever that is another one, or none. It gives what ends this. */
+  watch(listener: () => void): () => void
   stop(): void
 }
 
@@ -96,6 +98,9 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   let isBare = false
   /** Lets go of the finger that moves something. */
   let letGo: (() => void) | undefined
+  /** Those who are told what is shown, and what they were told of last. */
+  const listeners = new Set<() => void>()
+  let told: { slide: Slide; id: string } | undefined
   let leaving: { needsUrl: boolean; isMoving: boolean; stopWaiting(): void } | undefined
 
   const stillness = matchMedia('(prefers-reduced-motion: reduce)')
@@ -184,7 +189,19 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     view.look(index, index)
   }
 
+  const current = () => (phase === 'open' ? slides.get(n) : undefined)
+
+  function tellCurrent() {
+    const slide = current()
+    // Before its month is there it is not known which photo it is
+    const now = slide?.photo && { slide, id: slide.photo.id }
+    if (now?.slide === told?.slide && now?.id === told?.id) return
+    told = now
+    for (const listener of listeners) listener()
+  }
+
   function say() {
+    tellCurrent()
     const { trouble } = view.state()
     if (phase === 'closed') return tell(nothing)
     const message = !target ? undefined : find(view, target) === 'missing' ? 'missing' : trouble ? 'trouble' : 'loading'
@@ -374,6 +391,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     land()
     hideBelow(true)
     below.lift(undefined)
+    tellCurrent()
   }
 
   /** Shows the photo of a URL, or says why it cannot be shown. */
@@ -412,6 +430,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     const hasPhoto = phase !== 'waiting' && photo !== undefined
     phase = 'closing'
     target = undefined
+    tellCurrent()
     letGo?.()
     letGo = undefined
     writer.drop()
@@ -645,7 +664,11 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
       if (target && isSame(target, to)) return
       seek(to)
     },
-    current: () => (phase === 'open' ? slides.get(n) : undefined),
+    current,
+    watch(listener) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
     stop() {
       for (const stop of stops) stop()
       document.removeEventListener('visibilitychange', onPage)
@@ -654,6 +677,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
       leaving = undefined
       phase = 'closed'
       clear()
+      tellCurrent()
       writer.stop()
       hideBelow(false)
       // The list may be gone already
