@@ -81,7 +81,7 @@ export type Grid = {
   close(): void
 }
 
-const clock: Clock = {
+const realClock: Clock = {
   now: () => performance.now(),
   after(ms, run) {
     const timer = setTimeout(run, ms)
@@ -102,7 +102,7 @@ const isSame = (a: Options, b: Options, but?: 'columns') =>
 const isSmall = (width: number, columns: number) => columns > (isNarrow(width) ? 5 : 12)
 
 /** Draws the photos of a view into place, which has to have a height of its own. */
-export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptions): Grid {
+export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptions, clock: Clock = realClock): Grid {
   let options = first
   const all = document.createElement('div')
   all.className = styles['list'] ?? ''

@@ -1,7 +1,7 @@
 import { add, comeBack } from './change'
 import { expect } from './fixture'
 import { named } from './named'
-import { Fingers, open, photoAt, scrollTo, test } from './pinch'
+import { Fingers, open, photoAt, rest, scrollTo, test } from './pinch'
 import type { Page } from '@playwright/test'
 
 // Which photo is chosen in the grid, with a finger, a mouse or the keys.
@@ -11,9 +11,6 @@ const opened = (page: Page) => page.evaluate(() => window.pinched.opened)
 
 /** What has the focus, by its name. */
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
-
-/** Waits until a scroll is over for the grid as well: a finger before that only stops it. */
-const rest = (page: Page) => page.waitForTimeout(200)
 
 const press = async (page: Page, x: number, y: number, isMobile: boolean) => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
 

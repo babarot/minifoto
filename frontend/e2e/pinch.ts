@@ -10,7 +10,7 @@ declare global {
   interface Window {
     pinching: Pinching
     /** What the grid under test told of, and what it is asked for. */
-    pinched: { wanted: number; chosen: number[]; looks: number; starts: number; opened: string[] }
+    pinched: { wanted: number; chosen: number[]; looks: number; starts: number; opened: string[]; /** What the grid has yet to do later. */ waiting: Set<number> }
   }
 }
 
@@ -44,9 +44,23 @@ export async function open(page: Page, { columns, top = 0, dates = 'float', time
       place.style.setProperty('--time-move', lasts)
       document.body.append(place)
       window.place = place
-      const told = { wanted, chosen: [] as number[], looks: 0, starts: 0, opened: [] as string[] }
+      const told = { wanted, chosen: [] as number[], looks: 0, starts: 0, opened: [] as string[], waiting: new Set<number>() }
       window.pinched = told
-      window.grid = (window.drawing as Grid).createGrid(place, window.store.photos.view('library'), {
+      const clock = {
+        now: () => performance.now(),
+        after(ms: number, run: () => void) {
+          const timer = window.setTimeout(() => {
+            told.waiting.delete(timer)
+            run()
+          }, ms)
+          told.waiting.add(timer)
+          return () => {
+            clearTimeout(timer)
+            told.waiting.delete(timer)
+          }
+        },
+      }
+      const options: Parameters<Grid['createGrid']>[2] = {
         columns: () => told.wanted,
         choose: (n) => {
           told.wanted = n
@@ -68,7 +82,8 @@ export async function open(page: Page, { columns, top = 0, dates = 'float', time
         dates: as,
         covered: 0,
         bottom: 0,
-      })
+      }
+      window.grid = (window.drawing as Grid).createGrid(place, window.store.photos.view('library'), options, clock)
     },
     { size, columns, dates, time },
   )
@@ -88,6 +103,15 @@ export async function scrollTo(page: Page, top: number) {
     for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
   }, top)
   await named(page.locator('#place'))
+}
+
+/** Waits until a scroll is over for the grid as well, which has nothing left to do later then. A finger before that only stops it. */
+export async function rest(page: Page) {
+  // A scroll is told of with the next frame
+  await page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+  })
+  await page.waitForFunction(() => window.pinched.waiting.size === 0)
 }
 
 export const told = (page: Page) => page.evaluate(() => window.pinched)
