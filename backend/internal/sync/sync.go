@@ -320,8 +320,11 @@ func (s *Syncer) search(ctx context.Context, clock time.Time) error {
 // wanted are the months to read now.
 func (s *Syncer) wanted(now time.Time, whole bool, counts []photo.MonthCount, marks map[photo.Month]library.Mark) map[photo.Month]bool {
 	count := byMonth(counts)
-	// Those that are gone are not waited for
-	maps.DeleteFunc(s.later, func(m photo.Month, _ later) bool { return count[m] == 0 })
+	// Those that are gone are not waited for, once they are gone here as well
+	maps.DeleteFunc(s.later, func(m photo.Month, _ later) bool {
+		_, here := marks[m]
+		return count[m] == 0 && !here
+	})
 	want := map[photo.Month]bool{}
 	if whole {
 		for m := range count {
@@ -367,10 +370,13 @@ func (s *Syncer) read(ctx context.Context, now time.Time, want map[photo.Month]b
 	count := byMonth(counts)
 	for _, m := range slices.Backward(slices.Sorted(maps.Keys(want))) {
 		if count[m] == 0 {
-			// Immich has no such month
-			delete(s.due, m)
+			// Immich has no such month. One that is here stays due until it
+			// is taken away, which wouldEmpty may put off: its change would
+			// be forgotten when the month comes back
 			if mark, here := marks[m]; here {
 				r.loads = append(r.loads, library.Load{Month: m, Since: mark})
+			} else {
+				delete(s.due, m)
 			}
 			continue
 		}

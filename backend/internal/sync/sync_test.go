@@ -611,6 +611,97 @@ func TestAChangeIsNotForgotten(t *testing.T) {
 	w.same("when Immich is back")
 }
 
+// TestAChangeWhileThereAreNoPhotos has Immich tell of a change, and give no
+// photos before the month of it was read. The list stays as it was then, so
+// the change is still to come.
+func TestAChangeWhileThereAreNoPhotos(t *testing.T) {
+	noMonths := func(_ []photo.MonthCount, err error) ([]photo.MonthCount, error) { return nil, err }
+	for name, spoil := range map[string]func(*world){
+		"no months":             func(w *world) { w.immich.months = noMonths },
+		"nothing in the months": func(w *world) { w.immich.read = func(photo.Month, []photo.Photo) []photo.Photo { return nil } },
+		"no months, after the month could not be read": func(w *world) {
+			w.immich.month = func(context.Context, photo.Month) error { return errors.New("made up") }
+			w.minute()
+			w.immich.month, w.immich.months = nil, noMonths
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := start(t, at(1, 2031, 4, 1), at(2, 2031, 4, 2))
+			w.run()
+			w.minute()
+			old := w.there()
+			w.fake.Change(id(1), func(p *immichtest.Photo) { p.Favorite = true })
+			spoil(w)
+			w.minute()
+			w.holds("while there are none", old)
+			w.immich.months, w.immich.read = nil, nil
+			w.minute()
+			w.same("when they are back")
+		})
+	}
+}
+
+// TestAChangeBeforeAllAreGone has the photos stay away, until it is believed.
+// After that, the month that could not be read is not waited for any more.
+func TestAChangeBeforeAllAreGone(t *testing.T) {
+	w := start(t, few()...)
+	w.run()
+	w.minute()
+	w.fake.Change(id(3), func(p *immichtest.Photo) { p.Favorite = true })
+	w.immich.month = func(context.Context, photo.Month) error { return errors.New("made up") }
+	w.minute()
+	w.fake.Change(id(4), func(p *immichtest.Photo) { p.Favorite = true })
+	w.immich.months = func(_ []photo.MonthCount, err error) ([]photo.MonthCount, error) { return nil, err }
+	for range 11 {
+		w.minute()
+	}
+	w.holds("after ten minutes", months{})
+	logged := w.log.Len()
+	for range 5 {
+		w.minute()
+	}
+	if more := w.log.String()[logged:]; more != "" {
+		t.Errorf("it still logs %s", more)
+	}
+	// A failure is told once, until all could be read. That it is told again
+	// shows that none was left from before
+	w.immich.months = nil
+	w.minute()
+	if more := w.log.String()[logged:]; !strings.Contains(more, "some photos cannot be read") {
+		t.Errorf("a new failure is not told: %q", more)
+	}
+	w.immich.month = nil
+	w.minute()
+	w.same("when they are back")
+}
+
+// TestAChangeOfAMonthThatKeepsChanging has the month change here each time it
+// is read, until the look gives up on it. The change was found by the search,
+// or only by reading everything.
+func TestAChangeOfAMonthThatKeepsChanging(t *testing.T) {
+	for name, wait := range map[string]time.Duration{"found": time.Minute, "not found": 24 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			w := start(t, few()...)
+			w.run()
+			w.minute()
+			w.fake.Change(id(3), func(p *immichtest.Photo) { p.Favorite = true })
+			if name == "not found" {
+				w.immich.changes = func([]photo.Change, error) ([]photo.Change, error) { return nil, nil }
+			}
+			w.immich.month = func(_ context.Context, m photo.Month) error {
+				w.library.Replace([]library.Load{{Month: m, Since: w.library.Mark(m), Photos: w.library.Photos()[m]}})
+				return nil
+			}
+			old := w.library.Photos()
+			w.next(wait)
+			w.holds("while it changes", old)
+			w.immich.month = nil
+			w.minute()
+			w.same("when it stays")
+		})
+	}
+}
+
 func TestChangesCannotBeRead(t *testing.T) {
 	w := start(t, few()...)
 	w.run()
