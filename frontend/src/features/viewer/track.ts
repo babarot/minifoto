@@ -106,7 +106,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   /** Those who are told what is shown, and what they were told of last. */
   const listeners = new Set<() => void>()
   let told: { slide: Slide; id: string } | undefined
-  let leaving: { needsUrl: boolean; isMoving: boolean; stopWaiting(): void } | undefined
+  let leaving: { needsUrl: boolean; isMoving: boolean; /** Whether there is a place in the list to go to. */ hasPlace: boolean; stopWaiting(): void } | undefined
 
   const stillness = matchMedia('(prefers-reduced-motion: reduce)')
   row.style.setProperty('--between', `${between}px`)
@@ -433,7 +433,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
 
   /** isAsked is when it was asked for here, and not by the URL. isShown is when nothing is to move. */
   function leave({ isAsked, isShown }: { isAsked: boolean; isShown: boolean }) {
-    const hasPhoto = phase !== 'waiting' && photo !== undefined
+    const hasPlace = phase !== 'waiting'
     phase = 'closing'
     target = undefined
     tellCurrent()
@@ -444,6 +444,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     leaving = {
       needsUrl: isAsked,
       isMoving: true,
+      hasPlace,
       // The browser may never go back. Nothing is taken here until it did
       stopWaiting: isAsked
         ? clock.after(patience, () => {
@@ -458,7 +459,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
       if (leaving) leaving.isMoving = false
       left()
     }
-    if (hasPhoto && !isShown && timeOf('--time-close-photo') > 0) flyBack(landed)
+    if (hasPlace && photo && !isShown && timeOf('--time-close-photo') > 0) flyBack(landed)
     else landed()
   }
 
@@ -479,17 +480,18 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   }
 
   function arrived() {
-    if (leaving) leaving.needsUrl = false
+    if (!leaving) return
+    leaving.needsUrl = false
+    leaving.stopWaiting()
     left()
   }
 
   /** The end of the way back, once there is nothing more to wait for. */
   function left() {
     if (!leaving || leaving.needsUrl || leaving.isMoving) return
-    leaving.stopWaiting()
+    const { hasPlace } = leaving
     leaving = undefined
     const { index } = place
-    const hadPhoto = photo !== undefined
     clear()
     phase = 'closed'
     below.lift(undefined)
@@ -498,7 +500,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     hideBelow(false)
     below.cover(false)
     if (dialog.open) dialog.close()
-    if (hadPhoto && countNow() > 0) {
+    if (hasPlace && countNow() > 0) {
       const last = Math.min(index, countNow() - 1)
       below.bring(last)
       below.focus(last)

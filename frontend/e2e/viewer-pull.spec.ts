@@ -106,6 +106,10 @@ test('pressed, it is by itself on black until it is pressed again', async ({ pag
   await expect(close).toHaveCount(0)
   await page.keyboard.press('Tab')
   await expect(close).toBeVisible()
+  await press()
+  await expect(close).toHaveCount(0)
+  await page.keyboard.press('Shift+Tab')
+  await expect(close).toBeVisible()
   // The next time it is opened they are there
   await press()
   await page.keyboard.press('Escape')

@@ -71,15 +71,13 @@ export function Viewer({ of, list, below, ref }: Props) {
 
   const close = () => track.current?.close()
   const onKey = (event: KeyboardEvent) => {
+    // What is hidden cannot have the focus
+    if (event.key === 'Tab') track.current?.bare(false)
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     if (event.key === 'Escape') close()
     else if (event.key === 'ArrowLeft') track.current?.step(-1)
     else if (event.key === 'ArrowRight') track.current?.step(1)
-    else {
-      // What is hidden cannot have the focus
-      if (event.key === 'Tab') track.current?.bare(false)
-      return
-    }
+    else return
     // Escape would close the dialog without its way back into the list
     event.preventDefault()
   }
@@ -104,7 +102,8 @@ export function Viewer({ of, list, below, ref }: Props) {
           <Button name={words.close} icon="back" onPress={close} />
           {photo && <When photo={photo} />}
         </div>
-        {photo && (
+        {/* They stay when the month of a photo is not there yet: they may have the focus */}
+        {(photo || hasBefore || hasAfter) && (
           <>
             <div className={styles.previous}>
               <Button name={words.previous} icon="back" isOff={!hasBefore} onPress={() => track.current?.step(-1)} />

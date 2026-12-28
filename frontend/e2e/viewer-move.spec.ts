@@ -135,3 +135,33 @@ test('without a photo that was gone to far away, the list comes along', async ({
   expect(name.startsWith(found.name)).toBe(true)
   expect(photos.map((photo) => photo.name).indexOf(found.name)).not.toBe(at)
 })
+
+test('gone on faster than the months come, the buttons stay and keep the focus', async ({ page, words }) => {
+  const asked = new Set<string>()
+  await page.route('**/api/view/library/*', async (route) => {
+    // Only the first months are answered
+    if (asked.size < 6) asked.add(route.request().url())
+    if (asked.has(route.request().url())) await route.fallback()
+  })
+  await openList(page)
+  await openPhoto(page, 0)
+  const next = viewer(page).getByRole('button', { name: words.next })
+  await next.focus()
+  const label = () => viewer(page).getAttribute('aria-label')
+  await next.evaluate(async (e, unknown) => {
+    for (let i = 0; i < 400 && e.closest('dialog')?.ariaLabel !== unknown; i++) {
+      ;(e as HTMLElement).click()
+      await new Promise(requestAnimationFrame)
+    }
+  }, words.photo)
+  expect(await label()).toBe(words.photo)
+  await expect(next).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(label).not.toBe(words.photo)
+  // Closed there, the list has the focus where it is
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(label).toBe(words.photo)
+  await page.keyboard.press('Escape')
+  await isClosed(page)
+  expect(await page.evaluate(() => document.activeElement?.closest('[role=region]') !== null)).toBe(true)
+})
