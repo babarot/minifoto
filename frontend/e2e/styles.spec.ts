@@ -27,11 +27,14 @@ test('the page is laid out as ever when its styles come late', async ({ page }) 
 
 test('without its styles the page is there all the same', async ({ page, words, problems }) => {
   await page.route(styles, (route) => route.abort())
+  const failed = page.waitForEvent('requestfailed', (request) => styles.test(request.url()))
   await page.goto('./')
+  await failed
   await expect(page.getByRole('link', { name: words.collections })).toBeVisible()
-  // The browser says that a file is missing, and Safari that the header, which
-  // has no fixed height now, grew with the date in it
-  await expect.poll(() => problems.length).toBeGreaterThan(0)
+  // Chrome says that a file is missing. Safari does not, but may say that the
+  // header, which has no fixed height now, grew with the date in it. Once the
+  // page is left, nothing more is said
+  await page.goto('about:blank')
   expect(problems.filter((p) => !/^console: .*(load|access control)|^error: ResizeObserver loop/i.test(p))).toEqual([])
   problems.length = 0
 })
