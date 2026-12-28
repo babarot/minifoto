@@ -1,0 +1,141 @@
+import { expect, test } from './fixture'
+import { region, scrollTo } from './library'
+import { named } from './named'
+import { send, wheel } from './pinch'
+import { allLarge, drag, inList, inURL, isClosed, large, middle, openList, openPhoto, rest, shows, viewer } from './viewer'
+
+// From one photo to the next.
+
+test('a finger or the mouse goes on and back, and stops at the first one', async ({ page, isMobile, browserName }) => {
+  const photos = await openList(page)
+  await openPhoto(page, 1)
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
+  const [left, right, y] = [width * 0.1, width * 0.9, height / 2]
+  const how = { isMobile, name: browserName }
+  await drag(page, [[right, y], [left, y]], how)
+  await rest(page)
+  await shows(page, photos[2])
+  for (const at of [1, 0, 0]) {
+    await drag(page, [[left, y], [right, y]], how)
+    await rest(page)
+    await shows(page, photos[at])
+  }
+  // Less than half of the way it goes back to where it was
+  await drag(page, [[right, y], [right - width * 0.3, y]], how)
+  await rest(page)
+  await shows(page, photos[0])
+})
+
+test('the arrow keys go on, the URL with them, and a reload shows the same photo', async ({ page }) => {
+  const photos = await openList(page)
+  await openPhoto(page, 0)
+  const first = inURL(page)
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
+  await shows(page, photos[4])
+  await expect.poll(() => inURL(page)).not.toBe(first)
+  // The last one is written a little later
+  await expect
+    .poll(async () => {
+      const now = inURL(page)
+      await page.waitForTimeout(300)
+      return now === inURL(page)
+    })
+    .toBe(true)
+  await page.reload()
+  await shows(page, photos[4])
+  // One step back is the list, however many photos there were
+  await page.goBack()
+  await isClosed(page)
+})
+
+test('it goes on into the next month', async ({ page }) => {
+  await openList(page)
+  await openPhoto(page, 0)
+  const month = () => inURL(page)?.split('/')[0]
+  const from = month()
+  for (let i = 0; i < 60 && month() === from; i++) {
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(20)
+  }
+  await expect.poll(month).not.toBe(from)
+  await expect.poll(async () => (await middle(page)).long).toBe(large)
+})
+
+test('the photos beside it are sharp as soon as they are gone to', async ({ page }) => {
+  const photos = await openList(page)
+  await openPhoto(page, 4)
+  await allLarge(page, 5)
+  await page.route('**/photo/**/preview*', () => {})
+  const found = await viewer(page).evaluate((e) => {
+    e.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+    // In the same moment, before anything can be read
+    const row = [...e.querySelectorAll<HTMLElement>('[style*="--n"]')]
+    const next = row.find((slide) => slide.style.getPropertyValue('--n') === '1')
+    const image = next?.querySelector('img')
+    return { color: (next?.firstElementChild as HTMLElement | undefined)?.style.backgroundColor, long: Math.max(image?.naturalWidth ?? 0, image?.naturalHeight ?? 0) }
+  })
+  expect(found.color).toBe(photos[5]?.color)
+  const long = await viewer(page).evaluate((e) => Math.max(...[...e.querySelectorAll('[style*="--n: 1"] img, [style*="--n:1"] img')].map((i) => Math.max((i as HTMLImageElement).naturalWidth, (i as HTMLImageElement).naturalHeight))))
+  expect(long).toBe(large)
+  await shows(page, photos[5])
+})
+
+test('what is still on its way for a photo that is far by now is given up', async ({ page }) => {
+  await openList(page)
+  const asked: string[] = []
+  const given: string[] = []
+  await page.route('**/photo/**/preview*', () => {})
+  page.on('request', (r) => r.url().includes('/preview') && asked.push(r.url()))
+  page.on('requestfailed', (r) => r.url().includes('/preview') && given.push(r.url()))
+  await openPhoto(page, 0)
+  await expect.poll(() => asked.length).toBe(1)
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await expect.poll(() => given).toContain(asked[0])
+})
+
+test('nothing behind it can be reached: no photo by the focus, no other columns by a pinch', async ({ page, words }) => {
+  await openList(page)
+  const inRow = () => region(page).evaluate((e) => new Set([...e.querySelectorAll<HTMLElement>('button')].map((photo) => photo.style.left)).size)
+  const before = await inRow()
+  await openPhoto(page, 4)
+  const isInside = await page.evaluate(() => {
+    document.querySelector<HTMLElement>('[role=region] button')?.focus()
+    return document.activeElement?.closest('dialog') !== null
+  })
+  expect(isInside).toBe(true)
+  const close = `dialog button[aria-label="${words.close}"]`
+  for (const on of ['dialog > div', close]) {
+    await wheel(page, 60, on)
+    await send(page, on, 'touchstart', { touches: [{ x: 50, y: 50 }, { x: 250, y: 250 }] })
+    await send(page, on, 'touchmove', { touches: [{ x: 130, y: 130 }, { x: 170, y: 170 }] })
+    await send(page, on, 'touchend', { touches: [] })
+    await send(page, on, 'gesturestart', { scale: 1, clientX: 150, clientY: 150 })
+    await send(page, on, 'gesturechange', { scale: 0.3, clientX: 150, clientY: 150 })
+    await send(page, on, 'gestureend', { scale: 0.3, clientX: 150, clientY: 150 })
+  }
+  await page.keyboard.press('Escape')
+  await isClosed(page)
+  expect(await inRow()).toBe(before)
+})
+
+test('without a photo that was gone to far away, the list comes along', async ({ page }) => {
+  await openList(page)
+  await scrollTo(page, 3000)
+  await named(region(page))
+  const photos = await inList(page)
+  const at = Math.floor(photos.length / 2)
+  await openPhoto(page, at)
+  for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowRight')
+  const name = (await viewer(page).getAttribute('aria-label')) ?? ''
+  await page.keyboard.press('Escape')
+  await isClosed(page)
+  const found = await page.evaluate(() => {
+    const photo = document.activeElement as HTMLElement
+    const { top, bottom } = photo.getBoundingClientRect()
+    return { name: photo.ariaLabel ?? '', isSeen: top >= 0 && bottom <= innerHeight }
+  })
+  expect(found.isSeen).toBe(true)
+  expect(name.startsWith(found.name)).toBe(true)
+  expect(photos.map((photo) => photo.name).indexOf(found.name)).not.toBe(at)
+})

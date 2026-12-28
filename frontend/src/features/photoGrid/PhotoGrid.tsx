@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type { ViewKey } from '@/api/client'
 import { defaultColumns, isNarrow } from '@/grid/columns'
-import { createGrid } from '@/grid/grid'
+import { createGrid, type Grid } from '@/grid/grid'
 import { words } from '@/messages'
 import { photos } from '@/photos'
 import { onAgain } from '@/stores/again'
@@ -29,12 +29,21 @@ const looks = () => {
   return { shape, dates }
 }
 
+type Props = {
+  of: ViewKey
+  title: string
+  /** Has the grid, for whatever lies over it. */
+  gridRef: RefObject<Grid | null>
+  /** Is told which photo was pressed. It has to stay the same function. */
+  open(index: number): void
+}
+
 /**
  * The photos of a view, and the header over them. It is as high as what it is
  * in, and scrolls by itself. React draws the empty element, and the words when
  * there are no photos to see: it is not told of a scroll.
  */
-export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
+export function PhotoGrid({ of, title, gridRef, open }: Props) {
   const view = photos.view(of)
   const { list, trouble } = useSyncExternalStore(view.watch, view.state)
   const [shown] = useState(createShown)
@@ -64,11 +73,13 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
       bottom,
       look: shown.look,
       choose: keepColumns,
+      open,
       start: (found) => {
         const kept = placeOfList(of)
         return kept && findPlace(found, kept, covered)
       },
     })
+    gridRef.current = grid
     const sizes = new ResizeObserver(() => {
       if (measure()) grid.set({ covered, bottom })
     })
@@ -87,10 +98,11 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
       stopLooks()
       removeCaps()
       sizes.disconnect()
+      gridRef.current = null
       grid.close()
       shown.clear()
     }
-  }, [of, view, shown])
+  }, [of, view, shown, gridRef, open])
 
   const message = trouble ? words.cannotLoadPhotos : !list ? words.loadingPhotos : list.count === 0 ? words.noPhotos : ''
   const isOver = list !== undefined && list.count > 0

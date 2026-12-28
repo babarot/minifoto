@@ -38,6 +38,14 @@ export const en = {
   dates: 'Dates',
   floating: 'Floating',
   byDay: 'By day',
+  /** Over a photo that is open. */
+  close: 'Close',
+  previous: 'Previous',
+  next: 'Next',
+  dateAndWeekday: (date: string, weekday: string) => `${weekday}, ${date}`,
+  timeAndPlace: (time: string, place: string) => (place ? `${time} · ${place}` : time),
+  /** The URL has a photo that is not in the list. */
+  noSuchPhoto: "This photo can't be found",
   noPhotos: 'No photos',
   loadingPhotos: 'Loading your photos',
   cannotLoadPhotos: "Can't load your photos. They will appear once the connection is back",

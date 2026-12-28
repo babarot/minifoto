@@ -2,6 +2,7 @@ import { averageColor, blurOf } from '@/lib/thumbhash'
 import { formats, words } from '@/messages'
 import type { MonthPhotos } from '@/photos'
 import type { Box, Heading } from './find'
+import { nameOf } from './name'
 import styles from './Grid.module.css'
 
 // What is in the page for a photo and for a day. They know nothing of the
@@ -77,22 +78,16 @@ export class PhotoCell {
     this.element.style.backgroundColor = averageColor(this.#thumbhash) ?? ''
     for (const mark of this.#marks) mark.remove()
     this.#marks = []
-    const name = [photos.video(at) ? words.video : words.photo]
     if (photos.video(at) && photos.length(at) > 0) {
       const mark = document.createElement('span')
       mark.className = styles['length'] ?? ''
       mark.textContent = formats.length(photos.length(at))
-      name.push(mark.textContent)
       this.#marks.push(mark)
     }
-    name.push(formats.moment(photos.taken(at)))
-    if (photos.loved(at)) {
-      name.push(words.favorite)
-      this.#marks.push(makeHeart())
-    }
+    if (photos.loved(at)) this.#marks.push(makeHeart())
     this.element.append(...this.#marks)
     this.element.ariaHidden = null
-    this.element.setAttribute('aria-label', words.together(name))
+    this.element.setAttribute('aria-label', nameOf(photos, at))
   }
 
   /** Its picture, once that is on the screen. */

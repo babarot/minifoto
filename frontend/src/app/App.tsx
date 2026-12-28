@@ -11,7 +11,12 @@ const router = createBrowserRouter(
     {
       element: <Frame />,
       children: [
-        { index: true, element: <LibraryPage /> },
+        {
+          path: '/',
+          element: <LibraryPage />,
+          // The page itself shows the photo, over the list it stays with
+          children: [{ path: 'photo/:month/:id', element: null }],
+        },
         { path: 'collection', element: <CollectionPage /> },
         // The map is large and seldom opened, so it is loaded when it is
         { path: 'map', lazy: () => orReload(async () => ({ Component: (await import('@/pages/MapPage')).MapPage })) },

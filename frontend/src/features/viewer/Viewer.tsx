@@ -1,0 +1,131 @@
+import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref, type RefObject } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import type { ViewKey } from '@/api/client'
+import type { Grid } from '@/grid/grid'
+import { formats, words } from '@/messages'
+import { photos } from '@/photos'
+import { Button } from '@/ui/Button'
+import { clock } from './clock'
+import type { Photo } from './photo'
+import { createShowing } from './showing'
+import { createTrack, type Track } from './track'
+import { addressNow, createUrls } from './url'
+import styles from './Viewer.module.css'
+
+/** Opens a photo by its index in the list. */
+export type Opener = { open(index: number): void }
+
+type Props = {
+  of: ViewKey
+  /** The path of the list. That of a photo comes after it. */
+  list: string
+  /** The list itself, which has to be in the page before. */
+  below: RefObject<Grid | null>
+  ref: Ref<Opener>
+}
+
+const messages = { loading: words.loadingPhotos, trouble: words.cannotLoadPhotos, missing: words.noSuchPhoto }
+
+/** What it is called, and where it was taken. */
+const nameOf = ({ name, city }: Photo) => (city ? words.together([name, city]) : name)
+
+/**
+ * One photo as large as the screen, over the list it is from. Which one is in
+ * the URL. The photos themselves are moved without React, which draws the
+ * buttons and the words.
+ */
+export function Viewer({ of, list, below, ref }: Props) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [urls] = useState(() => createUrls(navigate, list))
+  const [showing] = useState(createShowing)
+  const { photo, message, hasBefore, hasAfter, hasMoved } = useSyncExternalStore(showing.watch, showing.state)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const ground = useRef<HTMLDivElement>(null)
+  const row = useRef<HTMLDivElement>(null)
+  const chrome = useRef<HTMLDivElement>(null)
+  const track = useRef<Track>(null)
+
+  useLayoutEffect(() => {
+    if (!dialog.current || !ground.current || !row.current || !chrome.current || !below.current) return undefined
+    const parts = { dialog: dialog.current, ground: ground.current, row: row.current, chrome: chrome.current }
+    const made = createTrack(parts, photos.view(of), below.current, urls, clock, showing.set)
+    track.current = made
+    // Safari may have shown the way back itself, from the edge of a phone
+    const onPop = (event: PopStateEvent) => made.arrive(addressNow(), event.hasUAVisualTransition)
+    window.addEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      track.current = null
+      made.stop()
+    }
+  }, [of, below, urls, showing])
+
+  // After the one above, which has it made. It is for the first URL and those the page goes to by itself
+  useLayoutEffect(() => {
+    urls.note(location.state)
+    track.current?.arrive(addressNow(), false)
+  }, [location, urls])
+
+  useImperativeHandle(ref, () => ({ open: (index) => track.current?.open(index) }), [])
+
+  const close = () => track.current?.close()
+  const onKey = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (event.key === 'Escape') close()
+    else if (event.key === 'ArrowLeft') track.current?.step(-1)
+    else if (event.key === 'ArrowRight') track.current?.step(1)
+    else return
+    // Escape would close the dialog without its way back into the list
+    event.preventDefault()
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className={styles.viewer}
+      aria-label={photo ? nameOf(photo) : words.photo}
+      tabIndex={-1}
+      onKeyDown={onKey}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+      onClose={() => track.current?.closed()}
+    >
+      <div ref={ground} className={styles.ground} />
+      <div ref={row} className={styles.row} />
+      <div ref={chrome} className={styles.chrome}>
+        <div className={styles.head}>
+          <Button name={words.close} icon="back" onPress={close} />
+          {photo && <When photo={photo} />}
+        </div>
+        {photo && (
+          <>
+            <div className={styles.previous}>
+              <Button name={words.previous} icon="back" isOff={!hasBefore} onPress={() => track.current?.step(-1)} />
+            </div>
+            <div className={styles.next}>
+              <Button name={words.next} icon="next" isOff={!hasAfter} onPress={() => track.current?.step(1)} />
+            </div>
+          </>
+        )}
+      </div>
+      <p role="status" className={message ? styles.message : styles.unseen} data-waits={message === 'loading'}>
+        {/* The focus stays where it is, so nobody would hear that it is another photo */}
+        {message ? messages[message] : photo && hasMoved ? nameOf(photo) : ''}
+      </p>
+    </dialog>
+  )
+}
+
+/** When and where a photo was taken. */
+function When({ photo: { taken, city } }: { photo: Photo }) {
+  const { date, weekday, time } = formats.parts(taken)
+  return (
+    <p className={styles.when}>
+      {words.dateAndWeekday(date, weekday)}
+      <span>{words.timeAndPlace(time, city)}</span>
+    </p>
+  )
+}
