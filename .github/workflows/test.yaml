@@ -9,18 +9,20 @@ permissions: {}
 
 jobs:
   test:
-    name: ${{ matrix.task }} (${{ matrix.os }})
+    name: ${{ matrix.task }} (${{ matrix.os }}${{ matrix.shard && format(', {0}', matrix.shard) }})
     strategy:
       # Let every check say what it found
       fail-fast: false
       matrix:
         # lint and vuln look at the code for both systems wherever they run, so
-        # once is enough
+        # once is enough. macOS drives one browser at a time, and takes the
+        # tests in two halves
         include:
           - { task: test, os: ubuntu-latest }
           - { task: test, os: macos-latest }
           - { task: e2e, os: ubuntu-latest }
-          - { task: e2e, os: macos-latest }
+          - { task: e2e, os: macos-latest, shard: 1/2 }
+          - { task: e2e, os: macos-latest, shard: 2/2 }
           - { task: lint, os: ubuntu-latest }
           - { task: vuln, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
@@ -47,6 +49,7 @@ jobs:
           working_directory: frontend
       - if: matrix.task == 'e2e' && runner.os == 'Linux'
         run: mise run e2e:system
-      - run: mise run "$TASK"
+      - run: mise run "$TASK" ${SHARD:+-- --shard="$SHARD"}
         env:
           TASK: ${{ matrix.task }}
+          SHARD: ${{ matrix.shard }}
