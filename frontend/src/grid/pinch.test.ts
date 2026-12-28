@@ -2,12 +2,15 @@ import { beforeEach, expect, test } from 'vitest'
 import { createPinches, type Finger, type Pinches } from './pinch'
 
 let told: string[]
+/** Where each move was. */
+let middles: string[]
 let accepts: boolean
 let timer: (() => void) | undefined
 let pinches: Pinches
 
 beforeEach(() => {
   told = []
+  middles = []
   accepts = true
   timer = undefined
   pinches = createPinches(
@@ -16,7 +19,10 @@ beforeEach(() => {
         told.push(`begin ${x},${y}${byTouch ? ' by touch' : ''}`)
         return accepts
       },
-      move: (scale) => void told.push(`move ${scale.toFixed(2)}`),
+      move: (scale, { x, y }) => {
+        told.push(`move ${scale.toFixed(2)}`)
+        middles.push(`${x},${y}`)
+      },
       hold: () => void told.push('hold'),
       end: () => void told.push('end'),
     },
@@ -50,6 +56,17 @@ test('two fingers tell how much further apart they are than when they began', ()
   go(at(a, 125), at(b, 175))
   expect(go()).toBe(true)
   expect(told).toEqual(['begin 150,200 by touch', 'move 2.00', 'move 0.50', 'end'])
+})
+
+test('each move tells where the middle of the fingers is by now, or the pointer', () => {
+  down(a, b)
+  go(at(a, 50), at(b, 170))
+  go()
+  pinches.wheel(-10, { x: 5, y: 6, isTaken: false })
+  pinches.scroll()
+  pinches.gesture('start', 1, { x: 5, y: 6, isTaken: false })
+  pinches.gesture('change', 1.5, { x: 7, y: 8, isTaken: false })
+  expect(middles).toEqual(['110,200', '5,6', '7,8'])
 })
 
 test('a finger that is left over does nothing, and is kept from the browser', () => {

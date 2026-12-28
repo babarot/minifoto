@@ -6,14 +6,16 @@ import type { Clock } from './queue'
 /** A finger on the screen, and the number the browser has for it. */
 export type Finger = { id: number; x: number; y: number }
 
+type Point = { x: number; y: number }
+
 /** The middle between the fingers, on the screen. */
-export type Middle = { x: number; y: number; byTouch: boolean }
+export type Middle = Point & { byTouch: boolean }
 
 export type Pinch = {
   /** Two fingers are there. In one pinch this comes again when they are others. False leaves them to someone else. */
   begin(middle: Middle): boolean
-  /** How many times as far apart they are as when they began. */
-  move(scale: number): void
+  /** How many times as far apart they are as when they began, and where their middle is now. */
+  move(scale: number, middle: Point): void
   /** The browser scrolls already, and does not let itself be kept from it. */
   hold(): void
   /** All fingers are up. */
@@ -82,9 +84,10 @@ export function createPinches(on: Pinch, clock: Clock) {
         return touch === 'ours'
       }
       const now = Math.max(Math.hypot(a.x - b.x, a.y - b.y), nearest)
+      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
       const name = [a.id, b.id].toSorted((one, other) => one - other).join()
       if (name === pair) {
-        if (touch === 'ours') on.move(now / first)
+        if (touch === 'ours') on.move(now / first, middle)
         return touch === 'ours'
       }
       pair = name
@@ -93,7 +96,7 @@ export function createPinches(on: Pinch, clock: Clock) {
       if (touch === 'not ours') return false
       endWheel()
       endGesture()
-      const isWanted = on.begin({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, byTouch: true })
+      const isWanted = on.begin({ ...middle, byTouch: true })
       if (touch === 'open') touch = isWanted ? 'ours' : 'not ours'
       return touch === 'ours'
     },
@@ -107,7 +110,7 @@ export function createPinches(on: Pinch, clock: Clock) {
         return isGesture
       }
       if (!isGesture) return false
-      if (what === 'change') on.move(scale)
+      if (what === 'change') on.move(scale, { x, y })
       else endGesture()
       return true
     },
@@ -122,7 +125,7 @@ export function createPinches(on: Pinch, clock: Clock) {
       stopWheel?.()
       stopWheel = clock.after(rest, endWheel)
       turned *= Math.exp(-by / turn)
-      on.move(turned)
+      on.move(turned, { x, y })
       return true
     },
 
