@@ -135,15 +135,29 @@ test.describe('the build in an answer', () => {
     })
     await page.evaluate(() => {
       window.told = []
+      window.asking = []
+      const real = window.fetch
+      window.fetch = (...args) => {
+        const answer = real(...args)
+        if (args[0] === 'api/status') window.asking.push(answer)
+        return answer
+      }
       window.client.onAnotherBuild((named) => window.told.push(named))
     })
     return seen
   }
 
+  /**
+   * Reads months, and tells which builds were told of once the server has
+   * answered. It is asked for its build before a month is there, so all that
+   * was asked is known by then, however long the answer takes.
+   */
   const ask = (page: Page, times: number) =>
     page.evaluate(async (n) => {
       await Promise.all(Array.from({ length: n }, (_, i) => window.client.month('library', '2031-04', String(i))))
-      await new Promise((done) => setTimeout(done, 200))
+      await Promise.allSettled(window.asking)
+      // What waits for the answer goes on before a timer does
+      await new Promise((done) => setTimeout(done))
       return window.told
     }, times)
 

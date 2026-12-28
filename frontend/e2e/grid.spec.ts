@@ -114,6 +114,9 @@ const rushBy = (page: Page, frames: number, step: number) =>
 const tooLong = 70
 const topOf = (page: Page) => page.evaluate(() => window.place.scrollTop)
 
+/** Lets time go by in the page: what it had put off until then is done, however busy the machine is. */
+const pass = (page: Page, ms: number) => page.evaluate((time) => new Promise((done) => setTimeout(done, time)), ms)
+
 /** Counts the requests for pictures. */
 function countPictures(page: Page) {
   const asked: string[] = []
@@ -243,13 +246,12 @@ test('pictures of photos that rush by are not read, and those left behind are gi
     return view.state().list?.bones.every((_, i) => view.photos(i))
   })).toBe(true)
   await grid.route('**/api/photo/**', () => {})
-  await grid.waitForTimeout(300)
   const asked = countPictures(grid)
   const failed: string[] = []
   grid.on('requestfailed', (r) => failed.push(r.url()))
   await expect(async () => {
     await scrollTo(grid, 0)
-    await grid.waitForTimeout(150)
+    await pass(grid, 150)
     asked.length = 0
     expect(await rushBy(grid, 20, 400)).toBeLessThan(tooLong)
     expect(asked.length).toBeLessThanOrEqual(4)
@@ -404,6 +406,6 @@ test('closed, it leaves the element as it was, and asks for nothing more', async
   await grid.evaluate(() => window.grid.close())
   expect(await grid.evaluate(() => [window.place.childNodes.length, window.place.className])).toEqual([0, ''])
   await grid.evaluate(() => window.place.dispatchEvent(new Event('scroll')))
-  await grid.waitForTimeout(300)
+  await pass(grid, 300)
   expect(asked).toHaveLength(4)
 })

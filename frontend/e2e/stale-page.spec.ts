@@ -70,9 +70,13 @@ async function showAndReload(page: Page, seen: Seen) {
 /** Shows the page again, which has to ask the server and leave the page as it is. */
 async function showAndStay(page: Page, seen: Seen) {
   const { opened, asked } = seen
+  const asking = page.waitForRequest('**/api/status')
   await show(page)
-  await expect.poll(() => seen.asked).toBe(asked + 1)
-  // Fails when the page goes away meanwhile
+  // Its headers are all the page waits for. There are none without a server
+  await (await asking).response()
+  expect(seen.asked).toBe(asked + 1)
+  // With the answer there, the page would load again at once. This fails when
+  // it goes away meanwhile
   await page.evaluate(() => new Promise((done) => setTimeout(done, 200)))
   expect(seen.opened).toBe(opened)
 }
@@ -252,7 +256,9 @@ test('an answer of an updated server loads the page again, once', async ({ page,
   await expect.poll(() => seen.opened).toBe(2)
   await expect(page.locator('meta[name="minifoto-build"]')).not.toHaveAttribute('content', old)
   await expect(page.getByRole('region', { name: words.photoCount(420) }).getByRole('img').first()).toBeVisible()
-  // Now it is asked only because it is shown again
+  // Only the page from before the update asked. Now it is asked because it is
+  // shown again
+  expect(seen.asked).toBe(1)
   await showAndStay(page, seen)
   expect(seen.opened).toBe(2)
 })
@@ -263,6 +269,8 @@ test('answers of an updated server do not go on loading a page that stays old', 
   await page.goto('./')
   await expect.poll(() => seen.opened).toBe(2)
   await expect(page.getByRole('region', { name: words.photoCount(420) }).getByRole('img').first()).toBeVisible()
+  // Each of the two asked once, because of the first answer it had
+  await expect.poll(() => seen.asked).toBe(2)
   await showAndStay(page, seen)
   expect(seen.opened).toBe(2)
 })

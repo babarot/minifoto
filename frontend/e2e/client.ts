@@ -22,6 +22,8 @@ declare global {
     client: Client
     /** The builds onAnotherBuild told of. */
     told: string[]
+    /** The answers of the server to what its build is. */
+    asking: Promise<Response>[]
   }
 }
 
