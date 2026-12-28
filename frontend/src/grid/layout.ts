@@ -66,6 +66,8 @@ export type Layout = {
   /** How many there really are, which can be more than were wanted. */
   readonly columns: number
   readonly height: number
+  /** What it was made with, where columns is how many were wanted. */
+  readonly options: Options
   // From here on for this folder alone
   readonly width: number
   readonly kind: Kind
@@ -251,6 +253,7 @@ export function layout(months: readonly Month[], options: Options): Layout {
       count,
       columns,
       height: y + bottom,
+      options,
       width,
       kind,
       cell: fit.cell,

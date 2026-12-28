@@ -23,6 +23,17 @@ export const en = {
   favorite: 'Favorite',
   /** Puts what is known of a photo into one name. */
   together: (parts: string[]) => parts.join(', '),
+  smallerPhotos: 'Smaller photos',
+  largerPhotos: 'Larger photos',
+  viewOptions: 'View options',
+  /** Whether photos are cut. */
+  shape: 'Photo layout',
+  square: 'Square',
+  ownShape: 'Aspect ratio',
+  /** Where the dates of the photos are. */
+  dates: 'Dates',
+  floating: 'Floating',
+  byDay: 'By day',
   noPhotos: 'No photos',
   loadingPhotos: 'Loading your photos',
   cannotLoadPhotos: "Can't load your photos. They will appear once the connection is back",

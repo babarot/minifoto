@@ -1,0 +1,74 @@
+.button,
+.buttons {
+  border-radius: var(--radius-pill);
+  background: var(--color-glass);
+  box-shadow: var(--shadow-glass);
+  /* Not a variable, which some versions of Safari do not take here */
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  pointer-events: auto;
+}
+
+.button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size-button);
+  height: var(--size-button);
+  padding: 0;
+  border: 0;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+/* A finger may miss it by a little */
+.button::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--size-button) - var(--touch)) / 2);
+}
+
+.button[aria-disabled='true'] {
+  color: var(--color-text-off);
+  cursor: default;
+}
+
+.button:focus-visible {
+  outline: var(--outline);
+}
+
+.buttons {
+  display: flex;
+}
+
+.buttons > .button {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* They touch, so each has only its own place */
+.buttons > .button::after {
+  inset: 0;
+}
+
+.buttons > .button + .button::before {
+  content: '';
+  position: absolute;
+  inset: 25% auto 25% 0;
+  width: 1px;
+  background: var(--color-line);
+}
+
+/* On a thin bar the shadow would be all there is */
+@media (min-width: 900px) {
+  .button,
+  .buttons {
+    background: var(--color-field);
+    box-shadow: 0 0 0 0.5px var(--color-line);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

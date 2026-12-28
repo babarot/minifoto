@@ -1,14 +1,29 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ViewKey } from '@/api/client'
-import { defaultColumns } from '@/grid/columns'
+import { defaultColumns, isNarrow } from '@/grid/columns'
 import { createGrid } from '@/grid/grid'
 import { words } from '@/messages'
 import { photos } from '@/photos'
+import { useLooks } from '@/stores/looks'
 import { Header } from '@/ui/Header'
+import { useWide } from '@/ui/wide'
 import { createCaps } from './caps'
+import { ColumnButtons, keepColumns } from './ColumnButtons'
 import { Heading } from './Heading'
+import { LookMenu } from './LookMenu'
 import { createShown } from './shown'
 import styles from './PhotoGrid.module.css'
+
+/** How many columns are wanted now: the grid asks again after every choice. */
+function columns(width: number): number {
+  const { narrow, wide } = useLooks.getState().columns
+  return (isNarrow(width) ? narrow : wide) ?? defaultColumns(width)
+}
+
+const looks = () => {
+  const { shape, dates } = useLooks.getState()
+  return { shape, dates }
+}
 
 /**
  * The photos of a view, and the header over them. It is as high as what it is
@@ -19,6 +34,8 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
   const view = photos.view(of)
   const { list, trouble } = useSyncExternalStore(view.watch, view.state)
   const [shown] = useState(createShown)
+  const floats = useLooks(({ dates }) => dates === 'float')
+  const hasButtons = useWide()
   const place = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLElement>(null)
 
@@ -36,13 +53,15 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
     }
     measure()
     const bottom = Number.parseFloat(getComputedStyle(here).scrollPaddingBottom) || 0
-    const grid = createGrid(here, view, { columns: defaultColumns, shape: 'square', dates: 'float', covered, bottom, look: shown.look })
+    const grid = createGrid(here, view, { ...looks(), columns, covered, bottom, look: shown.look, choose: keepColumns })
     const sizes = new ResizeObserver(() => {
       if (measure()) grid.set({ covered })
     })
     sizes.observe(over)
+    const stopLooks = useLooks.subscribe(() => grid.set(looks()))
     const removeCaps = createCaps(here, view, shown)
     return () => {
+      stopLooks()
       removeCaps()
       sizes.disconnect()
       grid.close()
@@ -55,7 +74,9 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
   return (
     <div className={styles.photos}>
       <Header ref={header}>
-        <Heading shown={shown} title={title} count={list?.count} floats />
+        <Heading shown={shown} title={title} count={list?.count} floats={floats} />
+        {hasButtons && <ColumnButtons shown={shown} />}
+        <LookMenu />
       </Header>
       {/* It can be scrolled with the keys only if it can have the focus */}
       <div ref={place} className={styles.place} role="region" aria-label={list ? words.photoCount(list.count) : words.library} tabIndex={0} />

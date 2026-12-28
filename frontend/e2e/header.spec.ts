@@ -1,26 +1,5 @@
-import type { Page } from '@playwright/test'
 import { expect, test } from './fixture'
-
-const region = (page: Page) => page.getByRole('region')
-const header = (page: Page) => page.locator('header')
-const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 900
-
-/** Opens the library, and waits until the names of the photos are there. */
-async function open(page: Page) {
-  await page.goto('./')
-  await expect(region(page).getByRole('img').first()).toBeVisible()
-}
-
-/** What the header says, and the name of the first photo below it. */
-const seen = (page: Page) =>
-  page.evaluate(() => {
-    const head = document.querySelector('header')
-    const bottom = head?.getBoundingClientRect().bottom ?? 0
-    const photos = [...document.querySelectorAll('[role=region] [role=img]')]
-    const first = photos.find((e) => e.getBoundingClientRect().bottom > bottom)
-    const lines = [...(head?.querySelectorAll('p') ?? [])].map((e) => e.textContent)
-    return { lines, name: first?.getAttribute('aria-label') ?? '', top: first?.getBoundingClientRect().top, bottom }
-  })
+import { isWide, open, region, seen } from './library'
 
 test('the header has the date of the first photo below it, wherever the list is', async ({ page }) => {
   await open(page)
@@ -102,7 +81,7 @@ test('on a phone the colors of the first photos go on under the header', async (
 test('the tabs are at the bottom of a phone, and in the header of a wide screen', async ({ page, words }) => {
   await open(page)
   const tabs = await page.getByRole('navigation').boundingBox()
-  const head = await header(page).boundingBox()
+  const head = await page.locator('header').boundingBox()
   const { width = 0, height = 0 } = page.viewportSize() ?? {}
   if (!tabs || !head) throw new Error('no tabs or no header')
   expect(Math.abs(tabs.x + tabs.width / 2 - width / 2)).toBeLessThan(10)
