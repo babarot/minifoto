@@ -240,3 +240,29 @@ test('a map that cannot be loaded without a server leaves the page', async ({ pa
   leaveOut(problems, notFound)
   leaveOut(problems, noAnswer)
 })
+
+// These open the library, which reads its photos. Nobody has to come back to
+// the page: the first answer tells of the update
+
+test('an answer of an updated server loads the page again, once', async ({ page, server, words }) => {
+  const seen = await standBefore(page, server)
+  seen.pageBuild = old
+  seen.onOpen = () => (seen.pageBuild = seen.opened === 1 ? old : undefined)
+  await page.goto('./')
+  await expect.poll(() => seen.opened).toBe(2)
+  await expect(page.locator('meta[name="minifoto-build"]')).not.toHaveAttribute('content', old)
+  await expect(page.getByRole('region', { name: words.photoCount(420) }).getByRole('img').first()).toBeVisible()
+  // Now it is asked only because it is shown again
+  await showAndStay(page, seen)
+  expect(seen.opened).toBe(2)
+})
+
+test('answers of an updated server do not go on loading a page that stays old', async ({ page, server, words }) => {
+  const seen = await standBefore(page, server)
+  seen.pageBuild = old
+  await page.goto('./')
+  await expect.poll(() => seen.opened).toBe(2)
+  await expect(page.getByRole('region', { name: words.photoCount(420) }).getByRole('img').first()).toBeVisible()
+  await showAndStay(page, seen)
+  expect(seen.opened).toBe(2)
+})
