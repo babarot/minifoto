@@ -129,6 +129,10 @@ func New(o Options) (*Server, error) {
 	s.api.HandleFunc("GET /view/{key}/{month}", s.month)
 	s.api.HandleFunc("GET /photo/{id}/thumb", s.picture(o.Pictures.Thumbnail))
 	s.api.HandleFunc("GET /photo/{id}/preview", s.picture(o.Pictures.Preview))
+	s.api.HandleFunc("GET /photo/{id}/original", s.original(o.Pictures))
+	s.api.HandleFunc("GET /photo/{id}/video", s.video(o.Pictures))
+	s.api.HandleFunc("GET /photo/{id}/download", s.download(o.Pictures))
+	s.api.HandleFunc("GET /photo/{id}/info", s.info(o.Pictures))
 	s.api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotFound, NoSuchAPI)
 	})

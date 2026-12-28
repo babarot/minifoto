@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"math"
 	"net/http"
 	"net/url"
@@ -64,7 +63,7 @@ func New(at string, key config.Secret) (*Client, error) {
 func (c *Client) read(ctx context.Context, doing, method, path string, args url.Values, body []byte, v any) (http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeLimit)
 	defer cancel()
-	r, err := c.send(ctx, method, path, args, body)
+	r, err := c.send(ctx, method, path, args, body, "")
 	if err != nil {
 		return nil, broken(ctx, doing, err)
 	}
@@ -368,53 +367,20 @@ func (c *Client) Preview(ctx context.Context, id photo.ID) (photo.Image, error) 
 
 func (c *Client) picture(ctx context.Context, id photo.ID, size string) (photo.Image, error) {
 	const doing = "get a picture"
-	none := &failure{doing: doing, what: "there is none", is: fs.ErrNotExist}
-	if !idShape.MatchString(string(id)) {
-		return photo.Image{}, none
-	}
 	// Without edited, the picture is the one from before the photo was cut
 	// or turned in Immich, and does not fit its own ratio
 	args := url.Values{"size": {size}, "edited": {"true"}}
-	r, err := c.send(ctx, http.MethodGet, "assets/"+string(id)+"/thumbnail", args, nil)
+	r, err := c.open(ctx, doing, id, "/thumbnail", args, "")
 	if err != nil {
-		return photo.Image{}, broken(ctx, doing, err)
+		return photo.Image{}, err
 	}
-	mediaType := r.Header.Get("Content-Type")
-	switch {
-	// 400 is for a photo that is gone, or that the key may not see
-	case r.StatusCode == http.StatusNotFound, r.StatusCode == http.StatusBadRequest:
-		err = none
-	case r.StatusCode != http.StatusOK:
-		err = fail(doing, fmt.Sprintf("status %d", r.StatusCode))
-	case !strings.HasPrefix(mediaType, "image/"):
+	err = refused(doing, r)
+	if err == nil && !strings.HasPrefix(r.Header.Get("Content-Type"), "image/") {
 		err = fail(doing, "the answer is not a picture")
 	}
 	if err != nil {
-		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 4096))
-		_ = r.Body.Close()
+		drop(r)
 		return photo.Image{}, err
 	}
-	return photo.Image{Type: mediaType, Size: r.ContentLength, Body: &pictureBody{ctx, r.Body}}, nil
-}
-
-// pictureBody hides what the errors of a connection tell: they have the
-// address in them.
-type pictureBody struct {
-	ctx  context.Context
-	body io.ReadCloser
-}
-
-func (b *pictureBody) Read(p []byte) (int, error) {
-	n, err := b.body.Read(p)
-	if err != nil && !errors.Is(err, io.EOF) {
-		err = broken(b.ctx, "receive a picture", err)
-	}
-	return n, err
-}
-
-func (b *pictureBody) Close() error {
-	if err := b.body.Close(); err != nil {
-		return broken(b.ctx, "receive a picture", err)
-	}
-	return nil
+	return received(ctx, r), nil
 }

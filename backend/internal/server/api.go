@@ -19,13 +19,15 @@ const (
 	NoSuchAPI FailureCode = "no_such_api"
 	// NotFromUI is for a change asked for without the header the UI sends.
 	NotFromUI FailureCode = "not_from_ui"
-	// NoPicture is for a picture that is not made yet, or a photo that is
-	// not there.
+	// NoPicture is for a picture or a video that is not made yet, a photo
+	// that is not there, or a file of a kind that is only given to be saved.
 	NoPicture FailureCode = "no_picture"
 	// ImmichFailed is for what Immich did not give, as when it is down.
 	ImmichFailed FailureCode = "immich_failed"
 	// NoSuchView is for a name of a view that means nothing.
 	NoSuchView FailureCode = "no_such_view"
+	// NoSuchRange is for a part of a video that begins after its end.
+	NoSuchRange FailureCode = "no_such_range"
 	// OldVersion is for a month that is not, or no longer, as in the version
 	// asked for. The skeleton has the one to ask for.
 	OldVersion FailureCode = "old_version"
@@ -97,4 +99,19 @@ type Month struct {
 	Lengths []int64 `json:"lengths"`
 	// Cities are named as Immich does, and empty where there is none.
 	Cities []string `json:"cities"`
+}
+
+// PhotoInfo is what the lists do not tell about a photo or a video.
+type PhotoInfo struct {
+	// Type is the media type of the file, such as image/heic, by its name.
+	// Whether the browser shows an original of that type is up to the UI. It
+	// may be another one than that of the original when the photo was edited
+	// in Immich.
+	Type string `json:"type"`
+	// Width and Height are those of the picture as it is shown, or 0 when
+	// they are not known.
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	// Name is the name of the file.
+	Name string `json:"name"`
 }

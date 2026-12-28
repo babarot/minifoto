@@ -1,5 +1,5 @@
 import { pageBuild } from './build'
-import type { Failure, FailureCode, Month, Skeleton } from './gen/server'
+import type { Failure, FailureCode, Month, PhotoInfo, Skeleton } from './gen/server'
 
 // The one place that knows the URLs of the API and what each answers with.
 // They are relative: the base of the page is where the token is.
@@ -69,6 +69,33 @@ export async function picture(url: string, begun: () => void, signal?: AbortSign
     signal?.throwIfAborted()
     throw error instanceof Failed ? error : new Failed('no_answer')
   }
+}
+
+/**
+ * Where the file of a photo is, to look at it closely. The browser does not
+ * keep it. What it cannot show, such as a HEIC in most of them, fails to
+ * decode, and what is of no use to any browser is not there at all: the
+ * preview has to do for both.
+ */
+export function originalURL(id: string): string {
+  return fileURL(id, 'original')
+}
+
+/** Where a video is, for the src of a <video>. It comes in parts, and the browser does not keep it. */
+export function videoURL(id: string): string {
+  return fileURL(id, 'video')
+}
+
+/** Where the file of a photo or a video is to be saved from, under its own name: a link there does not leave the page. */
+export function downloadURL(id: string): string {
+  return fileURL(id, 'download')
+}
+
+const fileURL = (id: string, way: 'original' | 'video' | 'download') => `api/photo/${encodeURIComponent(id)}/${way}`
+
+/** What the lists do not tell about a photo or a video: the type, the size and the name of its file. */
+export function photoInfo(id: string, signal?: AbortSignal): Promise<PhotoInfo> {
+  return get<PhotoInfo>(`api/photo/${encodeURIComponent(id)}/info`, signal)
 }
 
 /**

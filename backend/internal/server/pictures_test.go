@@ -39,6 +39,18 @@ func (p pictures) Preview(ctx context.Context, id photo.ID) (photo.Image, error)
 	return p(ctx, "preview", id)
 }
 
+func (p pictures) Original(ctx context.Context, id photo.ID) (photo.Image, error) {
+	return p(ctx, "original", id)
+}
+
+func (p pictures) Video(context.Context, photo.ID, *photo.Range) (photo.Video, error) {
+	return photo.Video{}, fs.ErrNotExist
+}
+
+func (p pictures) Info(context.Context, photo.ID) (photo.Info, error) {
+	return photo.Info{}, fs.ErrNotExist
+}
+
 // received is the body of a picture. It tells when it is closed.
 type received struct {
 	io.Reader

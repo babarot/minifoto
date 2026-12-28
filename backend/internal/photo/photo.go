@@ -65,5 +65,50 @@ type Image struct {
 	Type string
 	// Size is the number of bytes, or -1 when it is not known.
 	Size int64
+	// Name is that of the file, as whoever took the photo or their device
+	// wrote it: anything can be in there. Only an original has one.
+	Name string
 	Body io.ReadCloser
+}
+
+// Range is a part of a file, from its first byte to its last, counted from 0.
+type Range struct {
+	First int64
+	// Last is -1 for all the rest.
+	Last int64
+}
+
+// Video is a video, or a part of one, that is still being received.
+type Video struct {
+	// Image holds the size of the part when it is one.
+	Image
+	// Part is nil when the video is whole.
+	Part *Part
+}
+
+// Part tells where a part belongs.
+type Part struct {
+	// First is the number of its first byte.
+	First int64
+	// Whole is the size of the whole file.
+	Whole int64
+}
+
+// OutsideError is for a Range that begins after the end of the file.
+type OutsideError struct {
+	// Whole is the size of the file.
+	Whole int64
+}
+
+func (*OutsideError) Error() string { return "the file ends before that" }
+
+// Info is what is known of the file of a photo or a video.
+type Info struct {
+	// Type is the media type, by the name of the file.
+	Type string
+	// Width and Height are those of the picture as it is shown, or zero when
+	// not known.
+	Width, Height int
+	// Name is that of the file. Anything can be in there.
+	Name string
 }

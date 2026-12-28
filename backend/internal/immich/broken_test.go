@@ -50,6 +50,10 @@ func calls(ctx context.Context, c *immich.Client) map[string]error {
 	_, errs["Changes"] = c.Changes(ctx, time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC))
 	_, errs["Thumbnail"] = c.Thumbnail(ctx, first)
 	_, errs["Preview"] = c.Preview(ctx, first)
+	_, errs["Original"] = c.Original(ctx, first)
+	_, errs["Video"] = c.Video(ctx, first, nil)
+	_, errs["part of a Video"] = c.Video(ctx, first, &photo.Range{First: 5, Last: -1})
+	_, errs["Info"] = c.Info(ctx, first)
 	return errs
 }
 

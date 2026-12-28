@@ -23,8 +23,8 @@ export const NoSuchAPI: FailureCode = "no_such_api";
  */
 export const NotFromUI: FailureCode = "not_from_ui";
 /**
- * NoPicture is for a picture that is not made yet, or a photo that is
- * not there.
+ * NoPicture is for a picture or a video that is not made yet, a photo
+ * that is not there, or a file of a kind that is only given to be saved.
  */
 export const NoPicture: FailureCode = "no_picture";
 /**
@@ -35,6 +35,10 @@ export const ImmichFailed: FailureCode = "immich_failed";
  * NoSuchView is for a name of a view that means nothing.
  */
 export const NoSuchView: FailureCode = "no_such_view";
+/**
+ * NoSuchRange is for a part of a video that begins after its end.
+ */
+export const NoSuchRange: FailureCode = "no_such_range";
 /**
  * OldVersion is for a month that is not, or no longer, as in the version
  * asked for. The skeleton has the one to ask for.
@@ -134,4 +138,26 @@ export interface Month {
    * Cities are named as Immich does, and empty where there is none.
    */
   cities: string[];
+}
+/**
+ * PhotoInfo is what the lists do not tell about a photo or a video.
+ */
+export interface PhotoInfo {
+  /**
+   * Type is the media type of the file, such as image/heic, by its name.
+   * Whether the browser shows an original of that type is up to the UI. It
+   * may be another one than that of the original when the photo was edited
+   * in Immich.
+   */
+  type: string;
+  /**
+   * Width and Height are those of the picture as it is shown, or 0 when
+   * they are not known.
+   */
+  width: number /* int */;
+  height: number /* int */;
+  /**
+   * Name is the name of the file.
+   */
+  name: string;
 }
