@@ -31,7 +31,7 @@ const test = base.extend<{ grid: Page }, { scripts: [Script, Script] }>({
 
 const size = { width: 360, height: 600 }
 
-/** Opens the grid, and waits until the list is laid out. */
+/** Opens the grid, and waits until the list is laid out and can be scrolled. */
 async function open(page: Page) {
   await page.evaluate(({ width, height }) => {
     const place = document.createElement('div')
@@ -49,6 +49,9 @@ async function open(page: Page) {
     })
   }, size)
   await expect.poll(async () => (await seen(page)).length).toBeGreaterThan(9)
+  // The grid is told of its size by then as well. On a slow machine the list
+  // can be there before that, and a scroll in between would be undone
+  await page.evaluate(() => new Promise((done) => new ResizeObserver(done).observe(window.place)))
 }
 
 type Seen = { name: string | null; x: number; y: number; width: number; height: number; picture: boolean; blur: boolean; color: string }
@@ -96,6 +99,24 @@ const scrollTo = (page: Page, top: number) =>
     if (place.scrollTop !== before) await told
     for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
   }, top)
+
+/** Hides the place or shows it again, and waits until the grid is told: it is not when there is no frame in between. */
+const show = (page: Page, display: 'none' | 'block') =>
+  page.evaluate(async (d) => {
+    window.place.style.display = d
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+  }, display)
+
+/** Waits until all that is known of the photos is there. */
+const everyMonth = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => {
+        const view = window.store.photos.view('library')
+        return view.state().list?.bones.every((_, i) => view.photos(i))
+      }),
+    )
+    .toBe(true)
 
 /** Stops the clock of the page, which has to be Playwright's, once all that was put off is done. */
 async function stopClock(page: Page) {
@@ -165,7 +186,9 @@ test('the color is first, then the blur once it rests, and the picture over it',
   await expect.poll(async () => onScreen(await seen(grid)).every((p) => p.blur)).toBe(true)
   const blurred = onScreen(await seen(grid))
   expect(blurred.every((p) => p.color.startsWith('rgb') && !p.picture)).toBe(true)
-  // Colored in the frame it comes into the page, and not blurred in the middle of a scroll
+  // Colored in the frame it comes into the page, and not blurred in the middle
+  // of a scroll. A photo has no color before its month is there
+  await everyMonth(grid)
   await stopClock(grid)
   await grid.evaluate(() => {
     for (const e of window.place.querySelectorAll('[role=img]')) e.setAttribute('data-old', '')
@@ -248,11 +271,8 @@ test('pictures of photos that rush by are not read, and those left behind are gi
   await grid.clock.install()
   await open(grid)
   await settled(grid)
-  // All of the months, so that a month that comes in is not what starts a picture
-  await expect.poll(() => grid.evaluate(() => {
-    const view = window.store.photos.view('library')
-    return view.state().list?.bones.every((_, i) => view.photos(i))
-  })).toBe(true)
+  // A month that comes in would start pictures as well
+  await everyMonth(grid)
   await grid.route('**/api/photo/**', () => {})
   const asked = countPictures(grid)
   const failed: string[] = []
@@ -292,13 +312,8 @@ test('a grid that was hidden is where it was', async ({ grid }) => {
   await open(grid)
   await scrollTo(grid, 3000)
   const before = await settled(grid)
-  const show = (display: string) =>
-    grid.evaluate(async (d) => {
-      window.place.style.display = d
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
-    }, display)
-  await show('none')
-  await show('block')
+  await show(grid, 'none')
+  await show(grid, 'block')
   expect(await settled(grid)).toEqual(before)
 })
 
@@ -345,11 +360,11 @@ for (const [what, hidden] of [
     // Those near the screen too, or they are read later and counted
     await expect.poll(async () => (await seen(grid)).every((p) => p.picture)).toBe(true)
     const asked = countPictures(grid)
-    if (hidden) await grid.evaluate(() => void (window.place.style.display = 'none'))
+    if (hidden) await show(grid, 'none')
     const all = () => grid.evaluate(() => window.store.photos.view('library').state().list?.count)
     await comeBack(grid)
     await expect.poll(all).toBe(423)
-    if (hidden) await grid.evaluate(() => void (window.place.style.display = 'block'))
+    if (hidden) await show(grid, 'block')
     // Three more are a row more. This comes first: until it is laid out anew,
     // everything is where it was
     await expect.poll(() => topOf(grid)).toBeGreaterThan(500)
@@ -411,10 +426,13 @@ test('closed, it leaves the element as it was, and asks for nothing more', async
   await grid.route('**/api/photo/**', () => {})
   await open(grid)
   const asked = countPictures(grid)
-  await expect.poll(() => asked.length).toBe(4)
+  // Photos that are not on the screen may have been first, and made room
+  await everyMonth(grid)
+  await expect.poll(() => asked.length).toBeGreaterThanOrEqual(4)
   await grid.evaluate(() => window.grid.close())
+  const before = asked.length
   expect(await grid.evaluate(() => [window.place.childNodes.length, window.place.className])).toEqual([0, ''])
   await grid.evaluate(() => window.place.dispatchEvent(new Event('scroll')))
   await pass(grid, 300)
-  expect(asked).toHaveLength(4)
+  expect(asked).toHaveLength(before)
 })
