@@ -10,6 +10,11 @@
   scrollbar-gutter: stable;
 }
 
+/* Two fingers are there, and the browser scrolls all the same */
+.held {
+  overflow-y: hidden;
+}
+
 .place:focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: -3px;
@@ -24,6 +29,8 @@
   overflow: hidden;
   background: var(--color-empty);
   contain: strict;
+  /* move.ts counts from there */
+  transform-origin: 0 0;
 }
 
 .cell > canvas,

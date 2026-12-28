@@ -1,11 +1,14 @@
 import { picture } from '@/api/client'
 import { monthAt, type List, type ListChange, type PhotoView } from '@/photos'
 import { DayCell, PhotoCell } from './cells'
-import { isNarrow } from './columns'
-import { visible } from './find'
-import { holdTop, moved, scrollFor, type Anchor, type View } from './hold'
+import { isNarrow, stepOf } from './columns'
+import { boxOf, headingOf, visible } from './find'
+import { holdAt, holdTop, moved, scrollFor, type Anchor, type View } from './hold'
 import { layout, type Layout, type Options } from './layout'
+import { isSeen, milliseconds, move, type Rect } from './move'
+import { watchPinches, type Middle } from './pinch'
 import { createQueue, type Clock } from './queue'
+import { stepFrom } from './step'
 import styles from './Grid.module.css'
 
 // Draws a list of photos into an element that scrolls. It works without
@@ -15,6 +18,8 @@ import styles from './Grid.module.css'
 /** How much is in the page above and below the screen, in heights of the screen. */
 const above = 1
 const below = 1.2
+/** The same on both sides while photos move: the first frame of it has to come soon. */
+const near = 0.25
 /** How long after the last scroll the list is at rest, in milliseconds. */
 const rest = 90
 /** From how many screens a second on photos rush by: they would be gone before their pictures are there. */
@@ -63,6 +68,15 @@ const clock: Clock = {
   },
 }
 
+/** Whether two ways to lay out a list are one. The number of columns can be left out. */
+const isSame = (a: Options, b: Options, but?: 'columns') =>
+  a.width === b.width &&
+  (but === 'columns' || a.columns === b.columns) &&
+  a.shape === b.shape &&
+  a.dates === b.dates &&
+  a.top === b.top &&
+  a.bottom === b.bottom
+
 /** Whether there are marks on photos that are this small. */
 const isSmall = (width: number, columns: number) => columns > (isNarrow(width) ? 5 : 12)
 
@@ -77,6 +91,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   /** What is laid out, and how. */
   let list: List | undefined
   let l: Layout | undefined
+  /** What was laid out last to see how it would be. */
+  let tried: Layout | undefined
   /** By the number of the photo, and by that of the first photo of the day. */
   let cells = new Map<number, PhotoCell>()
   const days = new Map<number, DayCell>()
@@ -91,6 +107,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   /** What is held in its place until the reader scrolls, and where this scrolled to for it. */
   let anchor: Anchor | undefined
   let own: number | undefined
+  /** The first photo in sight below the header. */
+  let firstInSight: number | undefined
 
   let frame: number | undefined
   let blurFrame: number | undefined
@@ -98,6 +116,15 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   /** When and where the last frame of a scroll was, and whether it was a fast one. */
   let last = { at: 0, top: 0 }
   let isRushing = false
+
+  /** Between two fingers, for as long as there are any. */
+  let pinch: Middle | undefined
+  /** Whether photos are on their way to new places, and what shows them there. */
+  let isMoving = false
+  const moves = new Map<HTMLElement, Animation>()
+  /** What was on the screen before, and may be too far from it now to be in the page. */
+  let leaving = { photos: new Set<number>(), days: new Set<number>() }
+  const stillness = matchMedia('(prefers-reduced-motion: reduce)')
 
   /** The width last told of, which is 0 while it is hidden. */
   let width = 0
@@ -125,6 +152,17 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
 
   // Where things are
 
+  const howFor = (space: number, columns: number): Options => {
+    const { shape, dates, bottom, covered } = options
+    return { width: space, columns, shape, dates, bottom, top: covered }
+  }
+
+  /** Lays out a list, but for what was tried just before. */
+  function layOut(bones: Layout['months'], as: Options): Layout {
+    if (tried?.months !== bones || !isSame(tried.options, as)) tried = layout(bones, as)
+    return tried
+  }
+
   /** Lays the list out as it is now, and goes to where what was being read is. */
   function arrange(change?: ListChange, heading?: 'show') {
     const now = view.state().list
@@ -133,10 +171,14 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     // shown: a change of the list is told only once
     const space = place.clientWidth || before?.width
     if (!now || !space) return
+    const next = howFor(space, options.columns(space))
+    // Told again of what it has, it does not stop what is moving
+    if (!change && before && now === list && isSame(before.options, next)) return tell()
+    // Only another number of columns has every photo go to a place that can be followed
+    const wasAt = !change && before && now === list && !isHidden() && isSame(before.options, next, 'columns') ? whereAll(before) : undefined
     if (before) anchor ??= holdTop(before, isHidden() ? seen : viewNow())
     else anchor = options.start?.(now)
-    const { columns, covered, ...others } = options
-    const after = layout(now.bones, { ...others, width: space, columns: columns(space), top: covered })
+    const after = layOut(now.bones, next)
     if (!before && anchor && !(anchor.index >= 0 && anchor.index < after.count)) anchor = undefined
     if (before && change) {
       if (anchor) {
@@ -147,13 +189,17 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     }
     list = now
     l = after
+    stopMoving()
     all.style.height = `${after.height}px`
     all.classList.toggle(styles['small'] ?? '', isSmall(space, after.columns))
-    // A day has another number of photos, or is of other photos
-    for (const day of days.values()) day.element.remove()
-    days.clear()
+    if (change) {
+      // A day has another number of photos, or is of other photos
+      for (const day of days.values()) day.element.remove()
+      days.clear()
+    }
     if (before || anchor) goBack(heading)
-    draw()
+    if (wasAt) startMoving(wasAt)
+    else draw()
   }
 
   const viewNow = (): View => ({ scrollTop: place.scrollTop, height: place.clientHeight, covered: options.covered })
@@ -164,6 +210,123 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     place.scrollTop = scrollFor(l, anchor, viewNow(), heading)
     own = place.scrollTop
     last = { at: performance.now(), top: own }
+  }
+
+  // What moves
+
+  type Before = { photo(index: number): Rect; day(at: number): Rect; seen: typeof leaving }
+
+  /** Where everything is on the screen, also what is on its way, and what is not in the page. */
+  function whereAll(before: Layout): Before {
+    const { scrollTop, clientHeight } = place
+    const from = place.getBoundingClientRect()
+    const onScreenAt = ({ x, y, width: w, height }: Rect): Rect => ({ x, y: y - scrollTop, width: w, height })
+    const now = <Cell extends { element: HTMLElement; box: Rect }>(some: Map<number, Cell>) => {
+      const found = new Map<number, Rect>()
+      for (const [index, { element, box }] of some) {
+        const { x, y, width: w, height } = moves.has(element) ? element.getBoundingClientRect() : { ...box, x: box.x + from.x, y: box.y - scrollTop + from.y }
+        found.set(index, { x: x - from.x, y: y - from.y, width: w, height })
+      }
+      return found
+    }
+    const seenOf = (some: Map<number, Rect>) => new Set([...some].flatMap(([index, rect]) => (isSeen(rect, clientHeight) ? [index] : [])))
+    const [photos, headings] = [now(cells), now(days)]
+    return {
+      photo: (index) => photos.get(index) ?? onScreenAt(boxOf(before, index)),
+      // They only move up and down
+      day: (at) => ({ ...(headings.get(at) ?? onScreenAt({ ...headingOf(before, at), x: 0, width: 1 })), x: 0, width: 1 }),
+      seen: { photos: seenOf(photos), days: seenOf(headings) },
+    }
+  }
+
+  /** Draws everything in its new place, and shows what is on the screen on its way there. */
+  function startMoving({ photo, day, seen: wasSeen }: Before) {
+    const css = getComputedStyle(place)
+    const duration = stillness.matches ? 0 : milliseconds(css.getPropertyValue('--time-move'))
+    const easing = css.getPropertyValue('--ease') || 'ease'
+    if (duration === 0) return draw()
+    isMoving = true
+    leaving = wasSeen
+    if (blurFrame !== undefined) cancelAnimationFrame(blurFrame)
+    blurFrame = undefined
+    draw()
+    const { scrollTop, height } = seen
+    const start = (element: HTMLElement, box: Rect, from: Rect) => {
+      const to = { ...box, y: box.y - scrollTop }
+      if (!isSeen(from, height) && !isSeen(to, height)) return
+      const moving = move(element, from, to, { duration, easing })
+      if (moving) moves.set(element, moving)
+    }
+    for (const [index, { element, box }] of cells) start(element, box, photo(index))
+    for (const [at, { element, box }] of days) start(element, box, day(at))
+    const done = () => {
+      stopMoving()
+      draw()
+    }
+    // They all began in this frame, and end in one
+    const [one] = moves.values()
+    if (one) one.onfinish = done
+    else done()
+  }
+
+  /** Has everything in its place at once. */
+  function stopMoving() {
+    isMoving = false
+    leaving = { photos: new Set(), days: new Set() }
+    for (const moving of moves.values()) moving.cancel()
+    moves.clear()
+  }
+
+  // What two fingers do
+
+  /** Takes a step to more columns or to fewer, if there is one, and says so. */
+  function turn(by: 1 | -1) {
+    if (!l || !list || !pinch) return
+    const before = l
+    const wanted = stepFrom(l, by, layOut)
+    if (wanted === undefined) return
+    // A scroll that was still going on when the fingers came has let go of it
+    anchor ??= holdAt(l, viewNow(), pinch.x, pinch.y)
+    options.choose?.(wanted, l.width)
+    // Whoever was told may have set it already
+    if (l === before) arrange()
+  }
+
+  let scaleAtStep = 1
+  const stopPinches = watchPinches(
+    document,
+    {
+      begin({ x, y, byTouch }) {
+        if (!l || !options.choose || isHidden()) return false
+        const { left, top } = place.getBoundingClientRect()
+        const { height, covered } = viewNow()
+        // From above the list, such as from a title, it is the first photo in sight
+        pinch = { x: x - left, y: Math.min(Math.max(y - top, covered), height), byTouch }
+        anchor = holdAt(l, viewNow(), pinch.x, pinch.y)
+        scaleAtStep = 1
+        return true
+      },
+      move(scale) {
+        const by = stepOf(scale / scaleAtStep)
+        if (by === 0) return
+        // Also when there is no such step: to turn back works at once
+        scaleAtStep = scale
+        turn(by)
+      },
+      hold,
+      end() {
+        pinch = undefined
+        place.classList.remove(styles['held'] ?? '')
+        // At the top it stays at the top, where new photos come in
+        if (place.scrollTop === 0) anchor = undefined
+      },
+    },
+    clock,
+  )
+
+  /** Stops a scroll of the browser until the fingers are up. */
+  function hold() {
+    place.classList.add(styles['held'] ?? '')
   }
 
   /** Gives the cells the numbers of their photos in another list. A photo that is there already does not load its picture again. */
@@ -203,7 +366,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     }
     seen = viewNow()
     const { scrollTop: top, height } = seen
-    const found = visible(l, top - above * height, top + (1 + below) * height)
+    const found = visible(l, top - (isMoving ? near : above) * height, top + (1 + (isMoving ? near : below)) * height)
+    withLeaving(l, found)
 
     const wanted = new Set(found.photos.map((box) => box.index))
     for (const [index, cell] of cells) {
@@ -261,18 +425,32 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     for (const url of gone) queue.drop(url)
     gone = []
     if (!stopRest) drawBlurs()
-    // Nothing is looked for unless someone wants to know
-    options.look?.(l, found.photos.find((box) => box.y + box.height > top + options.covered && box.y < top + height)?.index)
+    firstInSight = found.photos.find((box) => box.y + box.height > top + options.covered && box.y < top + height)?.index
+    tell()
+  }
+
+  function tell() {
+    if (l && !isHidden()) options.look?.(l, firstInSight)
+  }
+
+  /** Adds what has left the screen, for as long as it is on its way. */
+  function withLeaving(of: Layout, found: ReturnType<typeof visible>) {
+    const photos = new Set(found.photos.map((box) => box.index))
+    const headings = new Set(found.headings.map((heading) => heading.first))
+    const gonePhotos = [...leaving.photos].filter((index) => !photos.has(index))
+    const goneDays = [...leaving.days].filter((at) => !headings.has(at))
+    if (gonePhotos.length > 0) found.photos = [...found.photos, ...gonePhotos.map((index) => boxOf(of, index))].toSorted((a, b) => a.index - b.index)
+    if (goneDays.length > 0) found.headings = [...found.headings, ...goneDays.map((at) => headingOf(of, at))].toSorted((a, b) => a.first - b.first)
   }
 
   function readPictures() {
     const missing = (some: PhotoCell[]) => some.flatMap((cell) => (cell.url !== undefined && !cell.hasPicture ? [cell.url] : []))
-    if (document.visibilityState === 'visible' && !isHidden()) queue.want(missing(onScreen), missing(offScreen), !isRushing)
+    if (document.visibilityState === 'visible' && !isHidden()) queue.want(missing(onScreen), missing(offScreen), !isRushing && !isMoving)
   }
 
-  /** Draws the blurs that are missing, a few with each frame, until the reader scrolls. */
+  /** Draws the blurs that are missing, a few with each frame, until the reader scrolls or something moves. */
   function drawBlurs() {
-    if (blurFrame !== undefined) return
+    if (blurFrame !== undefined || isMoving) return
     const some = () => {
       blurFrame = undefined
       const start = performance.now()
@@ -298,6 +476,7 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     if (own !== undefined && Math.abs(place.scrollTop - own) <= 1) return
     own = undefined
     anchor = undefined
+    if (pinch?.byTouch) hold()
     if (blurFrame !== undefined) cancelAnimationFrame(blurFrame)
     blurFrame = undefined
     stopRest?.()
@@ -362,6 +541,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     },
     close() {
       for (const stop of stops) stop()
+      stopPinches()
+      stopMoving()
       sizes.disconnect()
       place.removeEventListener('scroll', onScroll)
       document.removeEventListener('visibilitychange', onPage)

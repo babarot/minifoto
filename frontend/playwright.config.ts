@@ -18,7 +18,7 @@ export default defineConfig({
     ['ja-JP', 'en-US'].map((locale) => ({
       name: `${name}-${locale.slice(0, 2)}`,
       use: { ...device, locale },
-      testIgnore: locale === 'ja-JP' ? ['grid.spec.ts'] : [],
+      testIgnore: locale === 'ja-JP' ? ['grid.spec.ts', 'pinch.spec.ts', 'pinch-large.spec.ts'] : [],
     })),
   ),
 })

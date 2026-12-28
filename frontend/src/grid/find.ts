@@ -75,6 +75,9 @@ export function visible(l: Layout, from: number, to: number): { photos: Box[]; h
   return { photos, headings }
 }
 
+/** The heading of the day whose first photo this is. */
+export const headingOf = (l: Layout, first: number): Heading => headingAt(l, lastUpTo(l.headingFirst, first))
+
 export function boxOf(l: Layout, index: number): Box {
   const row = rowOf(l, index)
   const box = row < 0 ? undefined : boxesOf(l, row)[index - at(l.rowFirst, row)]

@@ -106,7 +106,10 @@ test('what would zoom does not reach the photos behind the menu', async ({ page,
   await expect(menu(page, words)).toBeVisible()
   const stopped = await menu(page, words).evaluate((e) => {
     const give = (event: Event) => !e.dispatchEvent(event)
-    const touch = (count: number) => Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), { touches: Array.from({ length: count }) })
+    const touch = (count: number) => {
+      const touches = Array.from({ length: count }, (_, identifier) => ({ identifier, clientX: 50 * identifier, clientY: 300, target: e }))
+      return Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), { touches })
+    }
     return {
       pinch: give(new WheelEvent('wheel', { ctrlKey: true, bubbles: true, cancelable: true })),
       wheel: give(new WheelEvent('wheel', { bubbles: true, cancelable: true })),

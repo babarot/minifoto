@@ -11,8 +11,8 @@ import styles from './Grid.module.css'
 const late = 60
 
 function put(element: HTMLElement, { x, y, width, height }: Omit<Box, 'index'>) {
-  // Not a transform: that is made of 32-bit floats, which far down a long
-  // list have no odd numbers of pixels
+  // Not a transform, which is there to show it on its way (move.ts). Beyond
+  // 16,777,216 px browsers have no odd numbers of pixels for either
   element.style.left = `${x}px`
   element.style.top = `${y}px`
   element.style.width = `${width}px`
@@ -31,6 +31,8 @@ function makeHeart(): SVGElement {
   return svg
 }
 
+const nowhere = { x: 0, y: 0, width: 0, height: 0 }
+
 /**
  * A photo. Its place is known from the start. Then come, each over the one
  * before, its average color, its blur and its picture.
@@ -44,7 +46,7 @@ export class PhotoCell {
   url: string | undefined
   /** Whether its picture is on the screen. */
   hasPicture = false
-  #box: Box | undefined
+  #box: Omit<Box, 'index'> = nowhere
   #thumbhash = ''
   #hasBlur = false
   #marks: Element[] = []
@@ -53,9 +55,14 @@ export class PhotoCell {
     this.element.className = styles['cell'] ?? ''
   }
 
+  /** Where it is in the list. */
+  get box() {
+    return this.#box
+  }
+
   place(box: Box) {
     const old = this.#box
-    if (old && old.x === box.x && old.y === box.y && old.width === box.width && old.height === box.height) return
+    if (old.x === box.x && old.y === box.y && old.width === box.width && old.height === box.height) return
     this.#box = box
     put(this.element, box)
   }
@@ -142,6 +149,8 @@ export class PhotoCell {
 /** The heading of a day. */
 export class DayCell {
   readonly element = document.createElement('h2')
+  /** Where it is in the list. It is as wide as that, which makes no difference to its way. */
+  box = nowhere
 
   constructor({ month, day, count }: Heading) {
     this.element.className = styles['day'] ?? ''
@@ -154,6 +163,7 @@ export class DayCell {
   }
 
   place({ y, height }: Heading) {
+    this.box = { x: 0, y, width: 1, height }
     this.element.style.top = `${y}px`
     this.element.style.height = `${height}px`
   }
