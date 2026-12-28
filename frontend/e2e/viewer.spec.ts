@@ -1,6 +1,6 @@
 import { expect, test } from './fixture'
 import { region } from './library'
-import { focused, inURL, isClosed, isOpen, large, middle, openList, openPhoto, shows, viewer } from './viewer'
+import { focused, inURL, isClosed, large, middle, openList, openPhoto, shows, viewer } from './viewer'
 
 // A photo that fills the screen: what it shows and says, in every language.
 
@@ -61,11 +61,3 @@ for (const [what, path] of [
     await isClosed(page)
   })
 }
-
-test('a video shows its picture', async ({ page, words }) => {
-  await openList(page)
-  await region(page).getByRole('button', { name: new RegExp(`^${words.video}`) }).first().click()
-  await isOpen(page)
-  await expect.poll(async () => (await middle(page)).long).toBe(large)
-  await expect(page.locator('video')).toHaveCount(0)
-})

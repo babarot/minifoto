@@ -46,6 +46,19 @@ export const en = {
   timeAndPlace: (time: string, place: string) => (place ? `${time} · ${place}` : time),
   /** The URL has a photo that is not in the list. */
   noSuchPhoto: "This photo can't be found",
+  /** Over a video that is open. */
+  sound: 'Sound',
+  play: 'Play',
+  pause: 'Pause',
+  /** Names the slider that says where in the video it is. */
+  position: 'Position',
+  timeInVideo: (at: string, length: string) => `${at} / ${length}`,
+  loading: 'Loading',
+  /** Immich may still be making it. */
+  videoNotReady: "This video can't be played yet",
+  /** The browser does not know its format. */
+  cannotPlay: "This video can't be played",
+  cannotLoadVideo: "Can't load the video",
   noPhotos: 'No photos',
   loadingPhotos: 'Loading your photos',
   cannotLoadPhotos: "Can't load your photos. They will appear once the connection is back",

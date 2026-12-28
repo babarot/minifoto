@@ -1,15 +1,19 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import type { ViewKey } from '@/api/client'
+import { reach, type ViewKey } from '@/api/client'
 import type { Grid } from '@/grid/grid'
 import { formats, words } from '@/messages'
 import { photos } from '@/photos'
 import { Button } from '@/ui/Button'
+import { createAsk } from './ask'
+import { VideoBar } from './Bar'
 import { clock } from './clock'
+import { keepFocus } from './focus'
 import type { Photo } from './photo'
-import { createShowing } from './showing'
+import { createShowing, nothing } from './showing'
 import { createTrack, type Track } from './track'
 import { addressNow, createUrls } from './url'
+import { createVideo, type Video } from './video'
 import styles from './Viewer.module.css'
 
 /** Opens a photo by its index in the list. */
@@ -39,6 +43,7 @@ export function Viewer({ of, list, below, ref }: Props) {
   const location = useLocation()
   const [urls] = useState(() => createUrls(navigate, list))
   const [showing] = useState(createShowing)
+  const [video] = useState(() => createVideo(createAsk(reach, clock), clock))
   const { photo, message, hasBefore, hasAfter, hasMoved } = useSyncExternalStore(showing.watch, showing.state)
   const dialog = useRef<HTMLDialogElement>(null)
   const ground = useRef<HTMLDivElement>(null)
@@ -49,8 +54,13 @@ export function Viewer({ of, list, below, ref }: Props) {
   useLayoutEffect(() => {
     if (!dialog.current || !ground.current || !row.current || !chrome.current || !below.current) return undefined
     const parts = { dialog: dialog.current, ground: ground.current, row: row.current, chrome: chrome.current }
-    const made = createTrack(parts, photos.view(of), below.current, urls, clock, showing.set)
+    const made = createTrack(parts, photos.view(of), below.current, urls, clock, (next) => {
+      showing.set(next)
+      // The next one that is opened may be opened somewhere else
+      if (next === nothing) video.forget()
+    })
     track.current = made
+    const stopVideo = video.follow(made)
     // Safari may have shown the way back itself, from the edge of a phone
     const onPop = (event: PopStateEvent) => made.arrive(addressNow(), event.hasUAVisualTransition)
     window.addEventListener('popstate', onPop)
@@ -58,14 +68,17 @@ export function Viewer({ of, list, below, ref }: Props) {
       window.removeEventListener('popstate', onPop)
       track.current = null
       made.stop()
+      stopVideo()
     }
-  }, [of, below, urls, showing])
+  }, [of, below, urls, showing, video])
 
   // After the one above, which has it made. It is for the first URL and those the page goes to by itself
   useLayoutEffect(() => {
     urls.note(location.state)
     track.current?.arrive(addressNow(), false)
   }, [location, urls])
+
+  useLayoutEffect(() => keepFocus(dialog.current))
 
   useImperativeHandle(ref, () => ({ open: (index) => track.current?.open(index) }), [])
 
@@ -77,7 +90,10 @@ export function Viewer({ of, list, below, ref }: Props) {
     if (event.key === 'Escape') close()
     else if (event.key === 'ArrowLeft') track.current?.step(-1)
     else if (event.key === 'ArrowRight') track.current?.step(1)
-    else return
+    // On a button it presses that
+    else if (event.key === ' ' && photo?.isVideo && !(event.target instanceof HTMLButtonElement)) {
+      if (!event.repeat) video.toggle()
+    } else return
     // Escape would close the dialog without its way back into the list
     event.preventDefault()
   }
@@ -101,6 +117,7 @@ export function Viewer({ of, list, below, ref }: Props) {
         <div className={styles.head}>
           <Button name={words.close} icon="back" onPress={close} />
           {photo && <When photo={photo} />}
+          {photo?.isVideo && <Sound video={video} />}
         </div>
         {/* They stay when the month of a photo is not there yet: they may have the focus */}
         {(photo || hasBefore || hasAfter) && (
@@ -113,12 +130,27 @@ export function Viewer({ of, list, below, ref }: Props) {
             </div>
           </>
         )}
+        {photo?.isVideo && (
+          <div className={styles.foot}>
+            <VideoBar video={video} dialog={dialog} />
+          </div>
+        )}
       </div>
       <p role="status" className={message ? styles.message : styles.unseen} data-waits={message === 'loading'}>
         {/* The focus stays where it is, so nobody would hear that it is another photo */}
         {message ? messages[message] : photo && hasMoved ? nameOf(photo) : ''}
       </p>
     </dialog>
+  )
+}
+
+/** Whether the videos are heard. */
+function Sound({ video }: { video: Video }) {
+  const isMuted = useSyncExternalStore(video.watch, () => video.state()?.isMuted ?? true)
+  return (
+    <div className={styles.sound}>
+      <Button name={words.sound} icon={isMuted ? 'silent' : 'sound'} aria-pressed={!isMuted} onPress={video.sound} />
+    </div>
   )
 }
 

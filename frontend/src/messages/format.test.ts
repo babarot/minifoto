@@ -31,6 +31,15 @@ test.each([
   expect(en.length(ms)).toBe(text)
 })
 
+test.each([
+  [0, '0:00'],
+  [999, '0:00'],
+  [65_900, '1:05'],
+  [3_600_000, '1:00:00'],
+])('%i ms into a video is %s', (ms, text) => {
+  expect(en.position(ms)).toBe(text)
+})
+
 test('photos are counted in the way of each language', () => {
   expect([0, 1, 2, 1234].map(wordsOf('en').photoCount)).toEqual(['0 photos', '1 photo', '2 photos', '1,234 photos'])
   expect(wordsOf('ja').photoCount(1234)).toMatch(/^1,234\D+$/)

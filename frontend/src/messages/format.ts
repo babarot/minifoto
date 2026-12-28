@@ -9,6 +9,11 @@ export function formatsOf(locale: string) {
   const time = format({ timeStyle: 'short' })
   const year = format({ year: 'numeric' })
   const weekday = format({ weekday: 'long' })
+  const clock = (seconds: number) => {
+    const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60]
+    const two = (n: number) => String(n).padStart(2, '0')
+    return `${hours > 0 ? `${hours}:${two(minutes)}` : minutes}:${two(seconds % 60)}`
+  }
   return {
     /** The date and the time a photo was taken. */
     moment: (taken: number) => moment.format(taken),
@@ -20,11 +25,8 @@ export function formatsOf(locale: string) {
       return { date: date.format(at), weekday: weekday.format(at), year: year.format(at) }
     },
     /** How long a video is, as 1:05 or 1:02:05. */
-    length(ms: number) {
-      const seconds = Math.max(1, Math.round(ms / 1000))
-      const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60]
-      const two = (n: number) => String(n).padStart(2, '0')
-      return `${hours > 0 ? `${hours}:${two(minutes)}` : minutes}:${two(seconds % 60)}`
-    },
+    length: (ms: number) => clock(Math.max(1, Math.round(ms / 1000))),
+    /** How far into it a moment is, which begins with 0:00. */
+    position: (ms: number) => clock(Math.floor(ms / 1000)),
   }
 }

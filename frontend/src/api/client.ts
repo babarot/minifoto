@@ -91,6 +91,23 @@ export function downloadURL(id: string): string {
   return fileURL(id, 'download')
 }
 
+/**
+ * Fails when the file at a URL from videoURL or downloadURL cannot be had now.
+ * Nothing of the file is read. A <video> does not say why it fails, and Safari
+ * saves the answer to a failed download as if it were the file.
+ */
+export async function reach(url: string, signal?: AbortSignal): Promise<void> {
+  let answer: Response
+  try {
+    answer = await fetch(url, { method: 'HEAD', signal: signal ?? null })
+  } catch {
+    signal?.throwIfAborted()
+    throw new Failed('no_answer')
+  }
+  // Without a body, the status is all it says
+  if (!answer.ok) throw new Failed(answer.status === 404 ? 'no_picture' : 'immich_failed')
+}
+
 const fileURL = (id: string, way: 'original' | 'video' | 'download') => `api/photo/${encodeURIComponent(id)}/${way}`
 
 /** What the lists do not tell about a photo or a video: the type, the size and the name of its file. */
