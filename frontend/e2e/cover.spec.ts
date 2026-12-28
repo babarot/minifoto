@@ -55,6 +55,39 @@ test('while it is covered it reads no pictures, does not say what is in sight, a
   expect((await told(grid)).chosen).not.toEqual([])
 })
 
+test('a pinch that goes on while it is covered comes to nothing, also afterwards', async ({ grid }) => {
+  await open(grid, { columns: 3 })
+  // All in one moment, as it is over when nothing comes for a while
+  const chosen = await grid.evaluate(() => {
+    const turn = () => window.place.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: 100 }))
+    const { chosen: all } = window.pinched
+    turn()
+    const before = all.length
+    window.grid.cover(true)
+    turn()
+    const during = all.length
+    window.grid.cover(false)
+    window.place.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: 0.1 }))
+    return [before, during, all.length]
+  })
+  expect(chosen).toEqual([1, 1, 1])
+})
+
+test('a photo that gets the focus is brought into sight, though it is in the page already', async ({ grid }) => {
+  await open(grid, { columns: 3 })
+  const at = await grid.evaluate(() => {
+    window.grid.set({ covered: 80, bottom: 60 })
+    const { clientHeight } = window.place
+    const index = [...window.place.querySelectorAll('button')].findIndex((e) => e.getBoundingClientRect().top > clientHeight)
+    window.grid.focus(index)
+    const { top, bottom } = document.activeElement?.getBoundingClientRect() ?? new DOMRect()
+    return { index, top, bottom }
+  })
+  expect(at.index).toBeGreaterThan(0)
+  expect(at.top).toBeGreaterThanOrEqual(80)
+  expect(at.bottom).toBeLessThanOrEqual(540)
+})
+
 test('a photo is brought into sight, and one that is there stays where it is', async ({ grid }) => {
   await open(grid, { columns: 3 })
   await grid.evaluate(() => window.grid.set({ covered: 80, bottom: 60 }))

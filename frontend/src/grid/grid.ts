@@ -346,10 +346,10 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
       },
       move(scale) {
         const by = stepOf(scale / scaleAtStep)
-        if (by === 0 || isCovered) return
+        if (by === 0) return
         // Also when there is no such step: to turn back works at once
         scaleAtStep = scale
-        turn(by)
+        if (!isCovered) turn(by)
       },
       hold,
       end() {

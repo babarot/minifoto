@@ -45,6 +45,10 @@ test('a photo of which nothing is known yet is not chosen', async ({ grid, isMob
   await press(grid, 60, 60, isMobile)
   await expect(grid.locator('body')).toHaveAttribute('data-clicked', 'yes')
   expect(await opened(grid)).toEqual([])
+  // One that has the focus is there for those who hear the page
+  await cells.first().focus()
+  await expect(cells.first()).not.toHaveAttribute('aria-hidden')
+  await expect(cells.nth(1)).toHaveAttribute('aria-hidden', 'true')
 })
 
 test('a finger that stops the list does not choose', async ({ grid, isMobile }) => {
@@ -62,9 +66,13 @@ test('a finger that stops the list does not choose', async ({ grid, isMobile }) 
     await told
     down()
     click()
-    return window.pinched.opened.length
+    const first = window.pinched.opened.length
+    // It is only that finger. Those who hear the page press without one
+    click()
+    return [first, window.pinched.opened.length]
   })
-  expect(tapped).toBe(0)
+  expect(tapped).toEqual([0, 1])
+  await grid.evaluate(() => void window.pinched.opened.splice(0))
   await rest(grid)
   await grid.touchscreen.tap(180, 250)
   await expect.poll(() => opened(grid)).toEqual([name])
