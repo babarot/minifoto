@@ -1,0 +1,122 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from './fixture'
+import { below, isWide, open, ready, region, rest, scrollTo, scrollToRow } from './library'
+import { Fingers, send } from './pinch'
+
+// Pinches in the page of the library, with its header, its menu and what it keeps.
+
+const inRow = (page: Page) =>
+  region(page).evaluate((e) => new Set([...e.querySelectorAll<HTMLElement>('[role=img]')].map((photo) => photo.style.left)).size)
+
+/** The middle of the screen, where the fingers are. */
+const middleOf = (page: Page) => {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
+  return { x: Math.round(width / 2) - 20, y: Math.round(height / 2) }
+}
+
+const photoAt = (page: Page, { x, y }: { x: number; y: number }) =>
+  page.evaluate(([left, top]) => document.elementFromPoint(left, top)?.closest('[role=img]')?.getAttribute('aria-label') ?? '', [x, y] as const)
+
+/** Whether a photo is seen at a height, give or take the gap between two rows. */
+const isAt = (page: Page, name: string, y: number) =>
+  region(page).evaluate(
+    (e, [label, at]) =>
+      [...e.querySelectorAll('[role=img]')].some((photo) => {
+        const { top, bottom } = photo.getBoundingClientRect()
+        return photo.getAttribute('aria-label') === label && top - 2 <= at && at <= bottom + 2
+      }),
+    [name, y] as const,
+  )
+
+const pinch = (page: Page, deltaY: number, { x, y } = middleOf(page)) =>
+  send(page, '[role=region] [role=img]', 'wheel', { ctrlKey: true, deltaY, deltaMode: 0, clientX: x, clientY: y })
+
+test('a pinch changes the columns, and they are there when the page is opened again', async ({ page }) => {
+  await open(page)
+  await scrollTo(page, 2000)
+  const middle = middleOf(page)
+  const before = await inRow(page)
+  await expect.poll(() => photoAt(page, middle)).not.toBe('')
+  const name = await photoAt(page, middle)
+  await pinch(page, -30)
+  await rest(page)
+  const after = isWide(page) ? 5 : 2
+  expect(before).toBe(isWide(page) ? 7 : 3)
+  expect(await inRow(page)).toBe(after)
+  expect(await isAt(page, name, middle.y)).toBe(true)
+  await page.reload()
+  await ready(page)
+  await expect.poll(() => inRow(page)).toBe(after)
+})
+
+test('real fingers change the columns, and the photo between them stays', async ({ page, browserName, isMobile }) => {
+  test.skip(browserName !== 'chromium' || !isMobile, 'only Chromium can be given real fingers')
+  await open(page)
+  await scrollTo(page, 2000)
+  const { x, y } = middleOf(page)
+  await expect.poll(() => photoAt(page, { x, y })).not.toBe('')
+  const name = await photoAt(page, { x, y })
+  const fingers = await Fingers.of(page)
+  await fingers.down([x - 40, y], [x + 40, y])
+  await fingers.to([
+    [x - 80, y],
+    [x + 80, y],
+  ])
+  await fingers.up()
+  await rest(page)
+  expect(await inRow(page)).toBe(1)
+  expect(await isAt(page, name, y)).toBe(true)
+})
+
+test('behind the open menu nothing changes, and the page is not zoomed', async ({ page, words, browserName, isMobile }) => {
+  await open(page)
+  const before = await inRow(page)
+  await page.getByRole('button', { name: words.viewOptions }).click()
+  const menu = page.getByRole('menu', { name: words.viewOptions })
+  await expect(menu).toBeVisible()
+  const touches = (far: number) => ({ touches: [{ x: 150 - far, y: 300 }, { x: 150 + far, y: 300 }] })
+  expect(await send(page, '[role=menu]', 'touchstart', touches(30))).toBe(true)
+  expect(await send(page, '[role=menu]', 'touchmove', touches(120))).toBe(true)
+  await send(page, '[role=menu]', 'touchend', { touches: [] })
+  expect(await send(page, '[role=menu]', 'wheel', { ctrlKey: true, deltaY: -100, deltaMode: 0, clientX: 150, clientY: 300 })).toBe(true)
+  expect(await send(page, '[role=menu]', 'gesturestart', { scale: 1, clientX: 150, clientY: 300 })).toBe(true)
+  expect(await send(page, '[role=menu]', 'gesturechange', { scale: 3, clientX: 150, clientY: 300 })).toBe(true)
+  if (browserName === 'chromium' && isMobile) {
+    const fingers = await Fingers.of(page)
+    await fingers.down([150, 500], [200, 500])
+    await fingers.to([
+      [40, 500],
+      [340, 500],
+    ])
+    await fingers.up()
+    expect(await page.evaluate(() => visualViewport?.scale)).toBe(1)
+  }
+  expect(await inRow(page)).toBe(before)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  // And with the menu gone they do again
+  await pinch(page, -30)
+  await rest(page)
+  expect(await inRow(page)).toBeLessThan(before)
+})
+
+test('the buttons move the photos, also when pressed again on the way', async ({ page, words }) => {
+  test.skip(!isWide(page), 'there are no buttons')
+  await open(page)
+  const name = await scrollToRow(page, 2000)
+  const larger = page.getByRole('button', { name: words.largerPhotos })
+  // Never at rest in between
+  await page.addStyleTag({ content: ':root { --time-move: 1000s !important }' })
+  const count = () => region(page).evaluate((e) => e.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition)).length)
+  for (const columns of [5, 3, 2]) {
+    await larger.click()
+    await expect.poll(() => inRow(page)).toBe(columns)
+    expect(await count()).toBeGreaterThan(0)
+  }
+  await region(page).evaluate((e) => {
+    for (const a of e.getAnimations({ subtree: true })) a.finish()
+  })
+  await expect.poll(count).toBe(0)
+  expect(await inRow(page)).toBe(2)
+  expect(await below(page, name)).toBe(0)
+})
