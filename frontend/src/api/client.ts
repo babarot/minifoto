@@ -50,6 +50,28 @@ export function pictureURL(size: 'thumb' | 'preview', id: string, pictures: stri
 }
 
 /**
+ * Reads the picture at a URL from pictureURL, and tells when its answer has
+ * begun: before that, the server is waiting for Immich.
+ *
+ * It is not left to the src of an <img>, because Safari goes on with that
+ * request whatever becomes of the image. Six pictures that do not come would
+ * take all its connections to the server for as long as they like.
+ */
+export async function picture(url: string, begun: () => void, signal?: AbortSignal): Promise<Blob> {
+  try {
+    const answer = await fetch(url, { signal: signal ?? null })
+    if (answer.ok) {
+      begun()
+      return await answer.blob()
+    }
+    throw new Failed(((await answer.json()) as Partial<Failure> | null)?.code ?? 'no_answer')
+  } catch (error) {
+    signal?.throwIfAborted()
+    throw error instanceof Failed ? error : new Failed('no_answer')
+  }
+}
+
+/**
  * The build of the UI in the server now, or nothing when it cannot be told.
  * It is asked for each time: an answer from the browser's cache would name
  * the build of the day it was stored.
