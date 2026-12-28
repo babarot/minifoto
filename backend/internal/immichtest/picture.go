@@ -48,17 +48,21 @@ func (p *Photo) picture(preview, edited bool) []byte {
 	if long := 1440 / max(w, h); preview || long < scale {
 		scale = long
 	}
-	img := image.NewRGBA(image.Rect(0, 0, max(1, int(math.Round(w*scale))), max(1, int(math.Round(h*scale)))))
-	flat, band := p.tint().color(0), p.tint().color(0.15)
-	size := img.Bounds().Size()
+	return p.draw(int(math.Round(w*scale)), int(math.Round(h*scale)))
+}
+
+func (p *Photo) draw(width, height int) []byte {
+	size := image.Pt(max(1, width), max(1, height))
+	img := image.NewRGBA(image.Rectangle{Max: size})
+	row := func(c color.RGBA) []byte { return bytes.Repeat([]byte{c.R, c.G, c.B, c.A}, size.X) }
+	flat, band := row(p.tint().color(0)), row(p.tint().color(0.15))
 	for y := range size.Y {
 		c := flat
 		if y*4/size.Y == 1 {
 			c = band
 		}
-		for x := range size.X {
-			img.SetRGBA(x, y, c)
-		}
+		// Row by row: an original has millions of pixels
+		copy(img.Pix[y*img.Stride:], c)
 	}
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, img, nil); err != nil {

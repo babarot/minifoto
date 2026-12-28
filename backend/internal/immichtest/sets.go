@@ -13,8 +13,9 @@ type Set string
 const (
 	// Empty has no photos.
 	Empty Set = "empty"
-	// Ordinary has some of everything: videos, tall and wide photos, some
-	// from other time zones, some with a place.
+	// Ordinary has some of everything: videos, tall and wide photos, files
+	// that browsers do not show, some from other time zones, some with a
+	// place.
 	Ordinary Set = "ordinary"
 	// Plain is Ordinary where nobody knows where a photo was taken.
 	Plain Set = "plain"
@@ -71,6 +72,20 @@ var offsets = []time.Duration{
 	9 * time.Hour, 9 * time.Hour, 9 * time.Hour, 0, -5 * time.Hour, 5*time.Hour + 30*time.Minute, -9*time.Hour - 45*time.Minute,
 }
 
+// extension is that of the file of photo i. Some are of a kind that not every
+// browser shows, or none does.
+func extension(i int, video bool) string {
+	switch {
+	case video:
+		return ".webm"
+	case i%20 == 7:
+		return ".heic"
+	case i%70 == 9:
+		return ".dng"
+	}
+	return ".jpg"
+}
+
 // generate makes count photos, spread over months that end with December
 // 2021. What it makes depends on nothing but its arguments.
 func generate(count, months int) []Photo {
@@ -88,7 +103,6 @@ func generate(count, months int) []Photo {
 		shape := shapes[random.IntN(len(shapes))]
 		p := Photo{
 			ID:       fmt.Sprintf("%08x-0000-4000-8000-%012x", i+1, i+1),
-			FileName: fmt.Sprintf("made-up-%06d.jpg", i+1),
 			Taken:    wall.Add(-offset),
 			Offset:   offset,
 			Width:    shape[0],
@@ -97,8 +111,8 @@ func generate(count, months int) []Photo {
 		}
 		if random.IntN(15) == 0 {
 			p.Video, p.Length = true, time.Duration(1+random.IntN(180_000))*time.Millisecond
-			p.FileName = fmt.Sprintf("made-up-%06d.mp4", i+1)
 		}
+		p.FileName = fmt.Sprintf("made-up-%06d%s", i+1, extension(i, p.Video))
 		if random.IntN(3) > 0 {
 			town := towns[random.IntN(len(towns))]
 			p.City, p.Located = town.name, true

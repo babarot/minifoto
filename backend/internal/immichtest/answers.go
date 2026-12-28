@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -314,12 +315,8 @@ func (f *Immich) thumbnail(w http.ResponseWriter, r *http.Request) {
 		unknown(w, "these arguments")
 		return
 	}
-	id := r.PathValue("id")
-	p, ok := f.photo(id)
-	if !uuid.MatchString(id) || !ok {
-		// Not 404: Immich does not tell a photo that is gone from one that
-		// the key may not see
-		fail(w, http.StatusBadRequest, "Not found or no asset.view access")
+	p, ok := f.found(w, r, "asset.view")
+	if !ok {
 		return
 	}
 	if p.NoThumbnail {
@@ -333,7 +330,7 @@ func (f *Immich) thumbnail(w http.ResponseWriter, r *http.Request) {
 	b := p.picture(size == "preview", q.Get("edited") == "true")
 	h := w.Header()
 	h.Set("Content-Type", "image/jpeg")
-	h.Set("Content-Disposition", "inline; filename*=UTF-8''"+url.PathEscape(strings.TrimSuffix(p.FileName, ".jpg")+"_"+size+".jpeg"))
+	h.Set("Content-Disposition", "inline; filename*=UTF-8''"+url.PathEscape(strings.TrimSuffix(p.FileName, path.Ext(p.FileName))+"_"+size+".jpeg"))
 	h.Set("Cache-Control", "private, max-age=86400, no-transform, stale-while-revalidate=2592000, stale-if-error=2592000")
 	h.Set("Content-Length", strconv.Itoa(len(b)))
 	_, _ = w.Write(b)

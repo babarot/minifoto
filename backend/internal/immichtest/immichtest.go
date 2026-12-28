@@ -30,6 +30,9 @@ type Photo struct {
 	// ID is a UUID of version 4, in small letters.
 	ID       string
 	FileName string
+	// File is what is in it, or nothing for a file made up to go with its
+	// name.
+	File string
 	// Taken is the moment it was taken, and Offset what the clock on the
 	// wall was ahead of UTC.
 	Taken          time.Time
@@ -69,7 +72,9 @@ type Immich struct {
 
 	mu      sync.Mutex
 	stopped bool
-	photos  map[string]Photo
+	// answering counts the requests that are not over.
+	answering int
+	photos    map[string]Photo
 	// sorted is made when it is asked for, and nil after a change.
 	sorted *sorted
 }
@@ -108,6 +113,19 @@ func (f *Immich) Stop() { f.setStopped(true) }
 
 // Resume makes it answer again.
 func (f *Immich) Resume() { f.setStopped(false) }
+
+// Answering tells how many requests it has not answered to the end.
+func (f *Immich) Answering() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.answering
+}
+
+func (f *Immich) count(by int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answering += by
+}
 
 func (f *Immich) setStopped(v bool) {
 	f.mu.Lock()
@@ -234,9 +252,14 @@ func (f *Immich) handler() http.Handler {
 	keyed.HandleFunc("GET /api/timeline/buckets", f.buckets)
 	keyed.HandleFunc("GET /api/timeline/bucket", f.bucket)
 	keyed.HandleFunc("POST /api/search/metadata", f.search)
+	keyed.HandleFunc("GET /api/assets/{id}", f.asset)
 	keyed.HandleFunc("GET /api/assets/{id}/thumbnail", f.thumbnail)
+	keyed.HandleFunc("GET /api/assets/{id}/original", f.original)
+	keyed.HandleFunc("GET /api/assets/{id}/video/playback", f.playback)
 	keyed.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { unknown(w, "this path") })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.count(1)
+		defer f.count(-1)
 		if f.isStopped() {
 			panic(http.ErrAbortHandler)
 		}
