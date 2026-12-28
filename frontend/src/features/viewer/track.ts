@@ -605,7 +605,8 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     if (event.ctrlKey) return
     // The browser would go back to the page before
     event.preventDefault()
-    if (phase === 'open') wheel(event.deltaX * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? lineHeight : 1), event.timeStamp)
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? lineHeight : 1
+    if (phase === 'open') wheel({ x: event.deltaX * unit, y: event.deltaY * unit }, event.timeStamp)
   }
 
   const stops = [

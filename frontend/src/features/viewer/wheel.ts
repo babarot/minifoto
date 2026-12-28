@@ -9,16 +9,18 @@ const more = 60
 /** Less than this is no turn any more. */
 const least = 4
 
-/** Goes on by one photo for one swipe. time is that of the event. */
+/** Goes on by one photo for one swipe across. by is how far the wheel turned, and time is that of the event. */
 export function createWheel(step: (by: 1 | -1) => void) {
   let turned = 0
   let until = -Infinity
-  return (by: number, time: number) => {
+  return ({ x, y }: { x: number; y: number }, time: number) => {
     if (time < until) {
-      if (Math.abs(by) > least) until = Math.max(until, time + more)
+      if (Math.abs(x) > least) until = Math.max(until, time + more)
       return
     }
-    turned += by
+    // Fingers that go up or down are never quite straight
+    if (Math.abs(y) > Math.abs(x)) return
+    turned += x
     if (Math.abs(turned) <= enough) return
     step(turned > 0 ? 1 : -1)
     turned = 0
