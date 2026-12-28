@@ -436,7 +436,6 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     const hasPlace = phase !== 'waiting'
     phase = 'closing'
     target = undefined
-    tellCurrent()
     letGo?.()
     letGo = undefined
     writer.drop()
@@ -461,6 +460,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     }
     if (hasPlace && photo && !isShown && timeOf('--time-close-photo') > 0) flyBack(landed)
     else landed()
+    tellCurrent()
   }
 
   /** From where it is now to its place in the list, or out of sight when it has none. */

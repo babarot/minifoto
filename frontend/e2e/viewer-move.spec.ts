@@ -158,10 +158,18 @@ test('gone on faster than the months come, the buttons stay and keep the focus',
   await expect(next).toBeFocused()
   await page.keyboard.press('ArrowLeft')
   await expect.poll(label).not.toBe(words.photo)
-  // Closed there, the list has the focus where it is
+  // Closed there, the list goes to that place, and has the focus there
   await page.keyboard.press('ArrowRight')
   await expect.poll(label).toBe(words.photo)
   await page.keyboard.press('Escape')
   await isClosed(page)
-  expect(await page.evaluate(() => document.activeElement?.closest('[role=region]') !== null)).toBe(true)
+  expect(await region(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  const { isPhoto, top, bottom, height } = await page.evaluate(() => {
+    const it = document.activeElement
+    const box = it?.getBoundingClientRect() ?? new DOMRect()
+    return { isPhoto: it?.matches('[role=region] button') ?? false, top: box.top, bottom: box.bottom, height: innerHeight }
+  })
+  expect(isPhoto).toBe(true)
+  expect(top).toBeGreaterThanOrEqual(0)
+  expect(bottom).toBeLessThanOrEqual(height)
 })

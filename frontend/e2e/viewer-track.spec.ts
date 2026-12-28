@@ -9,7 +9,7 @@ declare global {
     tracking: Made
     track: Track
     /** The photos the track told of, one after the other. */
-    seen: (string | undefined)[]
+    seen: string[]
   }
 }
 
@@ -50,7 +50,7 @@ test('it tells of each photo once it is looked at, and of none on the way back',
     const track = window.tracking.createTrack({ dialog, ground, row, chrome }, view, below, urls, clock, () => {})
     window.track = track
     window.seen = []
-    track.watch(() => window.seen.push(track.current()?.photo?.id))
+    track.watch(() => window.seen.push(track.current()?.photo?.id ?? 'none'))
     track.open(0)
     const [first] = window.seen
     track.step(1)
@@ -58,10 +58,11 @@ test('it tells of each photo once it is looked at, and of none on the way back',
     track.bare(true)
     track.step(-1)
     track.close()
-    return { first, second: window.seen[1] }
+    // At once, and not only when it is back in the list
+    return { first, second: window.seen[1], all: [...window.seen] }
   })
   expect(ids.first).toBeDefined()
   expect(ids.second).toBeDefined()
   expect(ids.second).not.toBe(ids.first)
-  expect(await page.evaluate(() => window.seen)).toEqual([ids.first, ids.second, ids.first, undefined])
+  expect(ids.all).toEqual([ids.first, ids.second, ids.first, 'none'])
 })
