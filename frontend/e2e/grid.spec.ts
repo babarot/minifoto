@@ -213,8 +213,11 @@ test('the color is first, then the blur once it rests, and the picture over it',
   await settled(grid)
 })
 
-test('pictures that do not come hold few connections, and are asked for again', async ({ grid }) => {
-  // Counted in the page: told from outside, an end can come after the start it made room for
+/**
+ * Has no picture come, and counts how many are waited for. It counts in the
+ * page: told from outside, an end can come after the start it made room for.
+ */
+async function holdPictures(grid: Page) {
   await grid.evaluate(() => {
     const real = window.fetch
     const count = { going: 0, most: 0, givenUp: 0, silent: true }
@@ -231,6 +234,10 @@ test('pictures that do not come hold few connections, and are asked for again', 
       })
     }
   })
+}
+
+test('pictures that do not come hold few connections, and are asked for again', async ({ grid }) => {
+  await holdPictures(grid)
   await grid.clock.install()
   await open(grid)
   const count = () => grid.evaluate(() => window.count)
@@ -547,16 +554,22 @@ test('scrolled up, the photos in the page are still in their order', async ({ gr
 })
 
 test('closed, it leaves the element as it was, and asks for nothing more', async ({ grid }) => {
-  await grid.route('**/api/photo/**', () => {})
+  await holdPictures(grid)
   await open(grid)
-  const asked = countPictures(grid)
+  const count = () => grid.evaluate(() => window.count)
   // Photos that are not on the screen may have been first, and made room
   await everyMonth(grid)
-  await expect.poll(() => asked.length).toBeGreaterThanOrEqual(4)
-  await grid.evaluate(() => window.grid.close())
-  const before = asked.length
-  expect(await grid.evaluate(() => [window.place.childNodes.length, window.place.className])).toEqual([0, ''])
-  await grid.evaluate(() => window.place.dispatchEvent(new Event('scroll')))
+  await expect.poll(async () => (await count()).going).toBe(4)
+  const { going, childNodes, className } = await grid.evaluate(() => {
+    window.grid.close()
+    return { going: window.count.going, childNodes: window.place.childNodes.length, className: window.place.className }
+  })
+  // It gave up those it waited for, or they would hold their connections
+  expect({ going, childNodes, className }).toEqual({ going: 0, childNodes: 0, className: '' })
+  await grid.evaluate(() => {
+    window.count.most = 0
+    window.place.dispatchEvent(new Event('scroll'))
+  })
   await pass(grid, 300)
-  expect(asked).toHaveLength(before)
+  expect(await count()).toMatchObject({ going: 0, most: 0 })
 })
