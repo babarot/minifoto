@@ -1,0 +1,409 @@
+import type { Page, Route } from '@playwright/test'
+import type { Month, Skeleton } from '../src/api/gen/server'
+import { expect, leaveOut, test as base } from './fixture'
+import { openQuiet, putInto, scriptOf, type Script } from './script'
+
+type Made = typeof import('../src/grid/grid')
+
+declare global {
+  interface Window {
+    drawing: Made
+    grid: ReturnType<Made['createGrid']>
+    place: HTMLElement
+    count: { going: number; most: number; givenUp: number; silent: boolean }
+  }
+}
+
+/** The grid by itself in a page, so that it can be laid out in every way. It shows no words but dates. */
+const test = base.extend<{ grid: Page }, { scripts: [Script, Script] }>({
+  scripts: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright wants the pattern
+    async ({}, provide) => provide([await scriptOf('photos/index.ts'), await scriptOf('grid/grid.ts')]),
+    { scope: 'worker' },
+  ],
+  grid: async ({ page, scripts: [store, drawing], server }, provide) => {
+    await openQuiet(page)
+    await putInto(page, server, 'store', store)
+    await putInto(page, server, 'drawing', drawing)
+    await provide(page)
+  },
+})
+
+const size = { width: 360, height: 600 }
+
+/** Opens the grid, and waits until the list is laid out. */
+async function open(page: Page) {
+  await page.evaluate(({ width, height }) => {
+    const place = document.createElement('div')
+    place.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;background:#fff`
+    document.body.append(place)
+    window.place = place
+    window.grid = window.drawing.createGrid(place, window.store.photos.view('library'), {
+      columns: () => 3,
+      shape: 'square',
+      dates: 'float',
+      covered: 0,
+      bottom: 0,
+    })
+  }, size)
+  await expect.poll(async () => (await seen(page)).length).toBeGreaterThan(9)
+}
+
+type Seen = { name: string | null; x: number; y: number; width: number; height: number; picture: boolean; blur: boolean; color: string }
+
+/** The photos in the page, in its order, with where they are in the place. */
+const seen = (page: Page): Promise<Seen[]> =>
+  page.evaluate(() => {
+    const from = window.place.getBoundingClientRect()
+    return [...window.place.querySelectorAll<HTMLElement>('div > div > div')].map((e) => {
+      const { x, y, width, height } = e.getBoundingClientRect()
+      const image = e.querySelector('img')
+      return {
+        name: e.getAttribute('aria-label'),
+        x: x - from.x,
+        y: y - from.y,
+        width,
+        height,
+        picture: image !== null && getComputedStyle(image).opacity === '1',
+        blur: e.querySelector('canvas') !== null,
+        color: e.style.backgroundColor,
+      }
+    })
+  })
+
+const onScreen = (all: Seen[]) => all.filter((p) => p.y < size.height && p.y + p.height > 0)
+
+/** Waits until every photo on the screen has its picture, and gives those. */
+async function settled(page: Page) {
+  let found: Seen[] = []
+  await expect(async () => {
+    found = onScreen(await seen(page))
+    expect(found.length).toBeGreaterThan(0)
+    expect(found.filter((p) => !p.picture)).toEqual([])
+  }).toPass()
+  return found
+}
+
+/** Scrolls, and waits until the grid has drawn it: what is near is in the page before that. */
+const scrollTo = (page: Page, top: number) =>
+  page.evaluate(async (y) => {
+    window.place.scrollTop = y
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+  }, top)
+
+/**
+ * Scrolls on by so many frames, and tells the longest time between two. A
+ * busy machine can leave one so long that the grid is right to think that
+ * the scroll is over, and such a try says nothing.
+ */
+const rushBy = (page: Page, frames: number, step: number) =>
+  page.evaluate(
+    async ([count, by]) => {
+      let last = performance.now()
+      let longest = 0
+      for (let i = 0; i < count; i++) {
+        window.place.scrollTop += by
+        await new Promise(requestAnimationFrame)
+        longest = Math.max(longest, performance.now() - last)
+        last = performance.now()
+      }
+      return longest
+    },
+    [frames, step] as const,
+  )
+const tooLong = 70
+const topOf = (page: Page) => page.evaluate(() => window.place.scrollTop)
+
+/** Counts the requests for pictures. */
+function countPictures(page: Page) {
+  const asked: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/api/photo/')) asked.push(r.url())
+  })
+  return asked
+}
+
+/** Has the page told that it was hidden and shown again, which reads the list anew. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => {
+    for (const state of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+  })
+
+test('photos have their places before anything else is known, and keep them', async ({ grid }) => {
+  const months: Route[] = []
+  let hold = true
+  await grid.route('**/api/view/library/*', (route) => (hold ? void months.push(route) : route.continue()))
+  await open(grid)
+  const before = await seen(grid)
+  expect(before.every((p) => p.name === null && !p.blur && !p.picture && p.color === '')).toBe(true)
+  hold = false
+  for (const route of months) await route.continue()
+  await settled(grid)
+  const place = ({ x, y, width, height }: Seen) => ({ x, y, width, height })
+  expect((await seen(grid)).map(place)).toEqual(before.map(place))
+})
+
+test('the color is first, then the blur once it rests, and the picture over it', async ({ grid }) => {
+  const held: Route[] = []
+  let hold = true
+  await grid.route('**/api/photo/**', (route) => (hold ? void held.push(route) : route.continue()))
+  await open(grid)
+  await expect.poll(async () => onScreen(await seen(grid)).every((p) => p.blur)).toBe(true)
+  const blurred = onScreen(await seen(grid))
+  expect(blurred.every((p) => p.color.startsWith('rgb') && !p.picture)).toBe(true)
+  // Colored in the frame it comes into the page, and not blurred in the middle of a scroll
+  await expect(async () => {
+    const [colored, blurs, longest] = await grid.evaluate(async () => {
+      const frame = () => new Promise(requestAnimationFrame)
+      const old = new Set(window.place.querySelectorAll('[role=img]'))
+      let last = performance.now()
+      let long = 0
+      for (let i = 0; i < 6; i++) {
+        if (i < 5) window.place.scrollTop += 300
+        await frame()
+        long = Math.max(long, performance.now() - last)
+        last = performance.now()
+      }
+      const all = [...window.place.querySelectorAll<HTMLElement>('[role=img]')].filter((e) => !old.has(e))
+      return [all.length > 0 && all.every((e) => e.style.backgroundColor), all.filter((e) => e.querySelector('canvas')).length, long]
+    })
+    expect(longest).toBeLessThan(tooLong)
+    expect(colored).toBe(true)
+    expect(blurs).toBe(0)
+  }).toPass()
+  hold = false
+  for (const route of held) await route.continue().catch(() => {})
+  await settled(grid)
+})
+
+test('pictures that do not come hold few connections, and are asked for again', async ({ grid }) => {
+  // Counted in the page: told from outside, an end can come after the start it made room for
+  await grid.evaluate(() => {
+    const real = window.fetch
+    const count = { going: 0, most: 0, givenUp: 0, silent: true }
+    window.count = count
+    window.fetch = (url, init) => {
+      if (!count.silent || !String(url).includes('api/photo/')) return real(url, init)
+      count.most = Math.max(count.most, ++count.going)
+      return new Promise((_, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          count.going--
+          count.givenUp++
+          reject(new DOMException('given up', 'AbortError'))
+        })
+      })
+    }
+  })
+  await grid.clock.install()
+  await open(grid)
+  const count = () => grid.evaluate(() => window.count)
+  await expect.poll(async () => (await count()).going).toBe(4)
+  // Some may have made room already, for others that are on the screen
+  const { givenUp } = await count()
+  // The time of the page goes by faster than that of the test
+  await grid.clock.fastForward(5000)
+  await expect.poll(async () => (await count()).givenUp).toBeGreaterThanOrEqual(givenUp + 4)
+  expect((await count()).most).toBe(4)
+  await grid.evaluate(() => void (window.count.silent = false))
+  await expect(async () => {
+    await grid.clock.fastForward(5000)
+    expect(onScreen(await seen(grid)).filter((p) => !p.picture)).toEqual([])
+  }).toPass()
+})
+
+test('a picture that fails leaves the blur, and is asked for again', async ({ grid, problems }) => {
+  let failing = true
+  await grid.route('**/api/photo/**', (route) => (failing ? route.fulfill({ status: 502, json: { code: 'immich_failed' } }) : route.continue()))
+  await open(grid)
+  await expect.poll(async () => onScreen(await seen(grid)).every((p) => p.blur && !p.picture)).toBe(true)
+  failing = false
+  await settled(grid)
+  leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 502 (Bad Gateway)')
+})
+
+test('what is no picture is taken away again', async ({ grid }) => {
+  let failing = true
+  await grid.route('**/api/photo/**', (route) => (failing ? route.fulfill({ contentType: 'image/jpeg', body: 'made up' }) : route.continue()))
+  await open(grid)
+  await expect.poll(async () => onScreen(await seen(grid)).every((p) => p.blur)).toBe(true)
+  await expect(grid.locator('[role=img] img')).toHaveCount(0)
+  failing = false
+  await settled(grid)
+})
+
+test('pictures of photos that rush by are not read, and those left behind are given up', async ({ grid }) => {
+  await open(grid)
+  await settled(grid)
+  // All of the months, so that a month that comes in is not what starts a picture
+  await expect.poll(() => grid.evaluate(() => {
+    const view = window.store.photos.view('library')
+    return view.state().list?.bones.every((_, i) => view.photos(i))
+  })).toBe(true)
+  await grid.route('**/api/photo/**', () => {})
+  await grid.waitForTimeout(300)
+  const asked = countPictures(grid)
+  const failed: string[] = []
+  grid.on('requestfailed', (r) => failed.push(r.url()))
+  await expect(async () => {
+    await scrollTo(grid, 0)
+    await grid.waitForTimeout(150)
+    asked.length = 0
+    expect(await rushBy(grid, 20, 400)).toBeLessThan(tooLong)
+    expect(asked.length).toBeLessThanOrEqual(4)
+  }).toPass()
+  await expect.poll(() => asked.length).toBeGreaterThanOrEqual(4)
+  const there = asked.slice(-4)
+  expect(await topOf(grid)).toBeGreaterThan(4000)
+  await scrollTo(grid, 0)
+  await expect.poll(() => there.every((url) => failed.includes(url))).toBe(true)
+})
+
+test('the photo being read stays where it is when the width changes', async ({ grid }) => {
+  await open(grid)
+  await scrollTo(grid, 3000)
+  const before = await settled(grid)
+  const [first] = before.filter((p) => p.y >= 0)
+  const resize = (width: number) => grid.evaluate((w) => void (window.place.style.width = `${w}px`), width)
+  await resize(300)
+  await expect.poll(async () => (await seen(grid))[0]?.width).toBeLessThan(first?.width ?? 0)
+  const during = (await seen(grid)).find((p) => p.name === first?.name)
+  expect(Math.abs((during?.y ?? Infinity) - (first?.y ?? 0))).toBeLessThan(first?.height ?? 0)
+  // There and back again it is exactly where it was
+  await resize(size.width)
+  await expect.poll(async () => (await settled(grid)).find((p) => p.name === first?.name)).toEqual(first)
+  expect(await topOf(grid)).toBe(3000)
+})
+
+test('a grid that was hidden is where it was', async ({ grid }) => {
+  await open(grid)
+  await scrollTo(grid, 3000)
+  const before = await settled(grid)
+  const show = (display: string) =>
+    grid.evaluate(async (d) => {
+      window.place.style.display = d
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+    }, display)
+  await show('none')
+  await show('block')
+  expect(await settled(grid)).toEqual(before)
+})
+
+/** Has the server answer with a list in which the latest month has changed: its first photos are gone, or there twice. */
+async function change(page: Page, by: number) {
+  const version = '0'.repeat(32)
+  let old: string | undefined
+  await page.route('**/api/view/library', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as Skeleton
+    const [month] = body.months
+    if (month) {
+      old = month.version
+      const bytes = Buffer.from(month.ratios, 'base64')
+      const first = month.days[0]
+      if (first) first[1] += by
+      if (first && first[1] <= 0) throw new Error('the first day has too few photos for this test')
+      month.version = version
+      month.ratios = Buffer.concat([Buffer.alloc(Math.max(by, 0), 128), bytes.subarray(Math.max(-by, 0))]).toString('base64')
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.route(`**/api/view/library/*?v=${version}`, async (route) => {
+    const response = await route.fetch({ url: route.request().url().replace(version, old ?? '') })
+    const body = (await response.json()) as Month
+    const lists = Object.entries(body).map(([name, list]) => {
+      const added = Array.from({ length: Math.max(by, 0) }, (_, i) => (name === 'ids' ? `ffffffff-0000-4000-8000-00000000000${i}` : list[0]))
+      return [name, [...added, ...list.slice(Math.max(-by, 0))]]
+    })
+    await route.fulfill({ response, json: Object.fromEntries(lists) })
+  })
+}
+
+for (const [what, hidden] of [
+  ['on the screen', false],
+  ['hidden', true],
+] as const) {
+  test(`the photo being read stays where it is when the list changes, ${what}`, async ({ grid, problems }) => {
+    await open(grid)
+    await scrollTo(grid, 500)
+    const before = await settled(grid)
+    const [first] = before.filter((p) => p.y >= 0)
+    await change(grid, 3)
+    // Those near the screen too, or they are read later and counted
+    await expect.poll(async () => (await seen(grid)).every((p) => p.picture)).toBe(true)
+    const asked = countPictures(grid)
+    if (hidden) await grid.evaluate(() => void (window.place.style.display = 'none'))
+    const all = () => grid.evaluate(() => window.store.photos.view('library').state().list?.count)
+    await comeBack(grid)
+    await expect.poll(all).toBe(423)
+    if (hidden) await grid.evaluate(() => void (window.place.style.display = 'block'))
+    // Three more are a row more. This comes first: until it is laid out anew,
+    // everything is where it was
+    await expect.poll(() => topOf(grid)).toBeGreaterThan(500)
+    await expect.poll(async () => onScreen(await seen(grid)).find((p) => p.name === first?.name)).toEqual(first)
+    await settled(grid)
+    const kept = await settled(grid)
+    expect(kept).toEqual(before)
+    expect(asked.filter((url) => !url.includes('ffffffff')).length).toBeLessThan(before.length)
+    leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
+  })
+}
+
+test('at the top it stays at the top, where the new photos are', async ({ grid, problems }) => {
+  await open(grid)
+  const [first] = await settled(grid)
+  await change(grid, 3)
+  await comeBack(grid)
+  await expect.poll(async () => (await seen(grid))[3]?.y).toBeGreaterThan(0)
+  expect(await topOf(grid)).toBe(0)
+  await expect.poll(async () => (await seen(grid))[3]?.name).toBe(first?.name)
+  leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
+})
+
+test('days have headings, photos their own shape, and what is read stays', async ({ grid }) => {
+  await open(grid)
+  await scrollTo(grid, 3000)
+  const [first] = (await settled(grid)).filter((p) => p.y >= 0)
+  await grid.evaluate(() => window.grid.set({ dates: 'split', shape: 'ratio' }))
+  const all = await settled(grid)
+  expect(all.map((p) => p.name)).toContain(first?.name)
+  expect(new Set(all.map((p) => Math.round((p.width / p.height) * 10))).size).toBeGreaterThan(1)
+  const headings = grid.getByRole('heading', { level: 2 })
+  await expect(headings.first()).toHaveText(/\d+.*\d+ photos?$/)
+
+  // Each heading has its number of photos after it, in the page as on the screen
+  await scrollTo(grid, 0)
+  await expect.poll(() => topOf(grid)).toBe(0)
+  await settled(grid)
+  const order = await grid.evaluate(() =>
+    [...(window.place.firstElementChild?.children ?? [])].map((e) => ({ day: e.tagName === 'H2' ? e.textContent : null, y: e.getBoundingClientRect().y })),
+  )
+  expect(order.map((o) => o.y)).toEqual(order.map((o) => o.y).toSorted((a, b) => a - b))
+  const days = order.flatMap((o, i) => (o.day === null ? [] : [{ at: i, count: Number(/(\d+) photos?$/.exec(o.day)?.[1]) }]))
+  expect(days.length).toBeGreaterThan(1)
+  for (const [i, day] of days.slice(0, -1).entries()) expect((days[i + 1]?.at ?? 0) - day.at - 1).toBe(day.count)
+})
+
+test('scrolled up, the photos in the page are still in their order', async ({ grid }) => {
+  await open(grid)
+  await scrollTo(grid, 4000)
+  await settled(grid)
+  await scrollTo(grid, 3200)
+  await settled(grid)
+  const places = (await seen(grid)).map((p) => p.y * 1000 + p.x)
+  expect(places).toEqual(places.toSorted((a, b) => a - b))
+})
+
+test('closed, it leaves the element as it was, and asks for nothing more', async ({ grid }) => {
+  await grid.route('**/api/photo/**', () => {})
+  await open(grid)
+  const asked = countPictures(grid)
+  await expect.poll(() => asked.length).toBe(4)
+  await grid.evaluate(() => window.grid.close())
+  expect(await grid.evaluate(() => [window.place.childNodes.length, window.place.className])).toEqual([0, ''])
+  await grid.evaluate(() => window.place.dispatchEvent(new Event('scroll')))
+  await grid.waitForTimeout(300)
+  expect(asked).toHaveLength(4)
+})

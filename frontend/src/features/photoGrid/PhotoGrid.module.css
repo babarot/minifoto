@@ -1,0 +1,50 @@
+.photos {
+  position: relative;
+  height: 100%;
+}
+
+.place {
+  height: 100%;
+}
+
+.alone,
+.over {
+  position: absolute;
+  margin: 0;
+  color: var(--color-text-quiet);
+  text-align: center;
+  pointer-events: none;
+}
+
+.alone {
+  inset: 40% var(--space-m) auto;
+}
+
+/* Over photos, and only there while it says something */
+.over {
+  bottom: var(--space-m);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-m));
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--space-m);
+  background: var(--color-float);
+  color: var(--color-text);
+  font-size: var(--text-s);
+  transform: translateX(-50%);
+}
+
+/* It stays in the page: what is put into it is read out */
+.over:empty {
+  padding: 0;
+}
+
+.alone[data-waits='true'] {
+  animation: appear 0s var(--time-patience) backwards;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}

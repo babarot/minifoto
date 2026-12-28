@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, leaveOut, test as base } from './fixture'
-import { openWith, scriptOf } from './script'
+import { openQuiet, putInto, scriptOf, type Script } from './script'
 
 type Store = typeof import('../src/photos')
 
@@ -12,8 +12,8 @@ declare global {
   }
 }
 
-/** No page shows photos so far, so the tests load the store into one by itself. */
-const test = base.extend<{ store: Page; asked: string[] }, { script: string }>({
+/** The store is tried by itself, in a page that does not use it. */
+const test = base.extend<{ store: Page; asked: string[] }, { script: Script }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright wants the pattern
   script: [async ({}, provide) => provide(await scriptOf('photos/index.ts')), { scope: 'worker' }],
   /** What the page asked the API for, from after /view/library. */
@@ -27,7 +27,8 @@ const test = base.extend<{ store: Page; asked: string[] }, { script: string }>({
   },
   /** A page with the store in it, as window.store. */
   store: async ({ page, script, server }, provide) => {
-    await openWith(page, server, 'store', script)
+    await openQuiet(page)
+    await putInto(page, server, 'store', script)
     await provide(page)
   },
 })

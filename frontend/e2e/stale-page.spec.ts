@@ -81,9 +81,12 @@ const notFound = 'console: Failed to load resource: the server responded with a 
 /** What Chromium says on the console. WebKit says nothing. */
 const noAnswer = 'console: Failed to load resource: net::ERR_FAILED'
 
+// These open a page that asks the API for nothing, so that only showing it
+// again tells of an update
+
 test('a page of the build in the server stays', async ({ page, server }) => {
   const seen = await standBefore(page, server)
-  await page.goto('./')
+  await page.goto('collection')
   await showAndStay(page, seen)
   await showAndStay(page, seen)
 })
@@ -107,7 +110,7 @@ test('a page from before an update loads itself again, once', async ({ page, ser
 test('a page that is still old after loading again does not go on', async ({ page, server }) => {
   const seen = await standBefore(page, server)
   seen.pageBuild = old
-  await page.goto('./')
+  await page.goto('collection')
   await showAndReload(page, seen)
   await showAndStay(page, seen)
   await showAndStay(page, seen)
@@ -120,7 +123,7 @@ test('two builds in turns load the page once for each', async ({ page, server })
     seen.pageBuild = odd ? old : older
     seen.apiBuild = odd ? older : old
   }
-  await page.goto('./')
+  await page.goto('collection')
   await showAndReload(page, seen)
   await showAndReload(page, seen)
   await showAndStay(page, seen)
@@ -157,7 +160,7 @@ for (const [name, breakIt] of [
     const seen = await standBefore(page, server)
     seen.pageBuild = old
     await page.addInitScript(breakIt)
-    await page.goto('./')
+    await page.goto('collection')
     await showAndStay(page, seen)
   })
 }
@@ -166,7 +169,7 @@ test('an answer without a build changes nothing, and the next one is heard', asy
   const seen = await standBefore(page, server)
   seen.pageBuild = old
   seen.apiBuild = ''
-  await page.goto('./')
+  await page.goto('collection')
   await showAndStay(page, seen)
   seen.pageBuild = seen.apiBuild = undefined
   await showAndReload(page, seen)
@@ -176,7 +179,7 @@ test('a server out of reach changes nothing, and is asked again', async ({ page,
   const seen = await standBefore(page, server)
   seen.pageBuild = old
   seen.api = 'unreachable'
-  await page.goto('./')
+  await page.goto('collection')
   await showAndStay(page, seen)
   leaveOut(problems, noAnswer)
   seen.api = 'up'
@@ -187,7 +190,7 @@ test('a server out of reach changes nothing, and is asked again', async ({ page,
 test('a page that does not know its build, as in development, asks nothing', async ({ page, server }) => {
   const seen = await standBefore(page, server)
   seen.pageBuild = ''
-  await page.goto('./')
+  await page.goto('collection')
   await show(page)
   await page.evaluate(() => new Promise((done) => setTimeout(done, 200)))
   expect(seen.asked).toBe(0)

@@ -1,0 +1,96 @@
+/* Where things are and how large comes from layout.ts */
+
+.place {
+  /* What scrolls */
+  overflow: hidden auto;
+  /* hold.ts keeps the place, and the browser must not do it as well */
+  overflow-anchor: none;
+  /* A scrollbar that came and went would change the width, and with it
+     whether there is one, for ever */
+  scrollbar-gutter: stable;
+}
+
+.place:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+.list {
+  position: relative;
+}
+
+.cell {
+  position: absolute;
+  overflow: hidden;
+  background: var(--color-empty);
+  contain: strict;
+}
+
+.cell > canvas,
+.cell > img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cell > img {
+  opacity: 0;
+}
+
+.cell > .here {
+  opacity: 1;
+}
+
+.cell > .late {
+  transition: opacity var(--time-fade);
+}
+
+.length,
+.favorite {
+  position: absolute;
+  bottom: var(--space-xs);
+  color: var(--color-mark);
+}
+
+.length {
+  right: var(--space-xs);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--shadow-mark);
+}
+
+.favorite {
+  left: var(--space-xs);
+  width: var(--size-mark);
+  height: var(--size-mark);
+  fill: currentColor;
+  filter: drop-shadow(var(--shadow-mark));
+}
+
+/* There is no room for marks on photos this small */
+.small :is(.length, .favorite) {
+  display: none;
+}
+
+.day {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  margin: 0;
+  padding: 0 var(--space-m);
+  font-size: var(--text-l);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.day > span {
+  color: var(--color-text-quiet);
+  font-size: var(--text-s);
+  font-weight: 500;
+}
