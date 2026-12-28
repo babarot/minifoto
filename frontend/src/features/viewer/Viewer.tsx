@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref, type RefObject } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { reach, type ViewKey } from '@/api/client'
 import type { Grid } from '@/grid/grid'
@@ -6,10 +6,11 @@ import { formats, words } from '@/messages'
 import { photos } from '@/photos'
 import { Button } from '@/ui/Button'
 import { createAsk } from './ask'
-import { VideoBar } from './Bar'
+import { Bar, VideoBar } from './Bar'
 import { clock } from './clock'
 import { keepFocus } from './focus'
 import type { Photo } from './photo'
+import { createSaver, sendFor } from './save'
 import { createShowing, nothing } from './showing'
 import { createTrack, type Track } from './track'
 import { addressNow, createUrls } from './url'
@@ -43,7 +44,9 @@ export function Viewer({ of, list, below, ref }: Props) {
   const location = useLocation()
   const [urls] = useState(() => createUrls(navigate, list))
   const [showing] = useState(createShowing)
-  const [video] = useState(() => createVideo(createAsk(reach, clock), clock))
+  const [ask] = useState(() => createAsk(reach, clock))
+  const [video] = useState(() => createVideo(ask, clock))
+  const [saver] = useState(() => createSaver(ask, sendFor, clock))
   const { photo, message, hasBefore, hasAfter, hasMoved } = useSyncExternalStore(showing.watch, showing.state)
   const dialog = useRef<HTMLDialogElement>(null)
   const ground = useRef<HTMLDivElement>(null)
@@ -79,6 +82,10 @@ export function Viewer({ of, list, below, ref }: Props) {
   }, [location, urls])
 
   useLayoutEffect(() => keepFocus(dialog.current))
+
+  // What could not be saved is said of the photo that is looked at
+  const id = photo?.id
+  useEffect(() => saver.look(id), [saver, id])
 
   useImperativeHandle(ref, () => ({ open: (index) => track.current?.open(index) }), [])
 
@@ -128,12 +135,11 @@ export function Viewer({ of, list, below, ref }: Props) {
             <div className={styles.next}>
               <Button name={words.next} icon="next" isOff={!hasAfter} onPress={() => track.current?.step(1)} />
             </div>
+            <div className={styles.foot}>
+              {photo?.isVideo && <VideoBar video={video} dialog={dialog} />}
+              <Bar saver={saver} id={id} />
+            </div>
           </>
-        )}
-        {photo?.isVideo && (
-          <div className={styles.foot}>
-            <VideoBar video={video} dialog={dialog} />
-          </div>
         )}
       </div>
       <p role="status" className={message ? styles.message : styles.unseen} data-waits={message === 'loading'}>

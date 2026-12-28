@@ -1,5 +1,19 @@
 /* What is at the bottom of a photo. */
 
+.failure {
+  max-width: calc(100% - 2 * var(--space-m));
+  margin: 0;
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-pill);
+  background: var(--color-glass);
+  box-shadow: var(--shadow-glass);
+  font-size: var(--text-s);
+  line-height: 1.25;
+  text-align: center;
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+}
+
 .player {
   display: grid;
   width: min(440px, 100% - 2 * var(--space-m));

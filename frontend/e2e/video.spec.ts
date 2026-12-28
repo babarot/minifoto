@@ -33,11 +33,11 @@ test('its buttons have names, and Tab leads to each', async ({ page, words, isMo
   // A phone has no Tab, and Safari on a Mac leaves the buttons out of it unless it is told not to
   if (isMobile || browserName === 'webkit') return
   const names: (string | null | undefined)[] = []
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     await page.keyboard.press('Tab')
     names.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')))
   }
-  expect(names).toEqual([words.close, words.sound, words.previous, words.next, words.pause, words.position])
+  expect(names).toEqual([words.close, words.sound, words.previous, words.next, words.pause, words.position, words.save])
 })
 
 test('a photo has none of them', async ({ page, words }) => {

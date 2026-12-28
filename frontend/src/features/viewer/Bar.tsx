@@ -3,9 +3,29 @@ import { formats, words } from '@/messages'
 import { Button, Buttons } from '@/ui/Button'
 import styles from './Bar.module.css'
 import { keepFocus } from './focus'
+import type { Saver } from './save'
 import type { Playing, Video } from './video'
 
 // What is at the bottom of a photo.
+
+const failures = { no_picture: words.noFileToSave, no_answer: words.cannotSave }
+
+/** What can be done with a photo. Its ID is unknown until its month is there: the buttons stay, as they may have the focus. */
+export function Bar({ saver, id }: { saver: Saver; id: string | undefined }) {
+  const { busy, failed } = useSyncExternalStore(saver.watch, saver.state)
+  return (
+    <>
+      {failed && failed.id === id && (
+        <p role="alert" className={styles.failure}>
+          {failures[failed.why]}
+        </p>
+      )}
+      <Buttons>
+        <Button name={words.save} icon="save" isOff={id === undefined || busy.includes(id)} onPress={() => id !== undefined && saver.save(id)} />
+      </Buttons>
+    </>
+  )
+}
 
 /** Before anything is known of it. */
 const before: Playing = { isOn: true, isLate: false, trouble: undefined, isMuted: true, at: 0, length: undefined }

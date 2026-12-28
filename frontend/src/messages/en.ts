@@ -59,6 +59,10 @@ export const en = {
   /** The browser does not know its format. */
   cannotPlay: "This video can't be played",
   cannotLoadVideo: "Can't load the video",
+  /** Below a photo that is open. */
+  save: 'Save',
+  noFileToSave: "Can't save it: the file isn't there",
+  cannotSave: "Can't save it. Check the connection",
   noPhotos: 'No photos',
   loadingPhotos: 'Loading your photos',
   cannotLoadPhotos: "Can't load your photos. They will appear once the connection is back",
