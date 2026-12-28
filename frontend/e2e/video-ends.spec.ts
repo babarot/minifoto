@@ -106,6 +106,26 @@ test('seen again, it goes on from where it was, without sound', async ({ page, w
   await expect(viewer(page).getByRole('button', { name: words.sound, exact: true })).toHaveAttribute('aria-pressed', 'false')
 })
 
+test('paused as soon as it is seen again, it keeps where it was', async ({ page, words }) => {
+  await openVideo(page, words)
+  await goesOn(page)
+  await viewer(page).getByRole('slider').fill('2')
+  await expect.poll(async () => (await about(page)).currentTime).toBeGreaterThanOrEqual(2)
+  await show(page, false)
+  await expect(page.locator('video')).toHaveCount(0)
+  // The first that is told of a video. It has not been taken to its place yet
+  await page.evaluate(() => {
+    const press = () => document.querySelector('dialog')?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+    window.addEventListener('durationchange', press, { capture: true, once: true })
+  })
+  await show(page, true)
+  await expect(viewer(page).getByRole('button', { name: words.play, exact: true })).toBeVisible()
+  // A browser may round the place it is taken to
+  await expect.poll(async () => (await about(page)).currentTime).toBeGreaterThan(1.9)
+  expect(Number(await viewer(page).getByRole('slider').inputValue())).toBeGreaterThan(1.9)
+  expect((await about(page)).paused).toBe(true)
+})
+
 test('paused and out of sight, it stays paused', async ({ page, words }) => {
   await openVideo(page, words)
   await goesOn(page)

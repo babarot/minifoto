@@ -14,6 +14,22 @@ test('paused and played by its button', async ({ page, words }) => {
   await goesOn(page)
 })
 
+test('once it is paused the slider is where it is, before the browser tells of it', async ({ page, words }) => {
+  await page.addInitScript(() => window.addEventListener('timeupdate', (event) => event.stopImmediatePropagation(), { capture: true }))
+  await openVideo(page, words)
+  await goesOn(page)
+  const slider = viewer(page).getByRole('slider')
+  await expect(slider).toHaveValue('0')
+  await page.keyboard.press(' ')
+  await expect(viewer(page).getByRole('button', { name: words.play, exact: true })).toBeVisible()
+  const { currentTime } = await about(page)
+  expect(Number(await slider.inputValue())).toBeCloseTo(currentTime, 1)
+  // At 0 it would have nowhere to go, and the video would stay where it is
+  await slider.focus()
+  await page.keyboard.press('Home')
+  await expect.poll(async () => (await about(page)).currentTime).toBe(0)
+})
+
 test('the space bar pauses and plays, and on a button it is that button', async ({ page, words }) => {
   await openVideo(page, words)
   await goesOn(page)

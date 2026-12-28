@@ -277,7 +277,12 @@ export function createVideo(ask: Ask, clock: Clock): Video {
         asking = undefined
         waitNoMore()
         tell({ isOn: false })
-        one?.element.pause()
+        if (!one) return
+        const { element } = one
+        element.pause()
+        // The browser tells of the time later, and a key may move the slider before.
+        // One that has not begun may not have been taken to its place yet
+        if (!element.seeking && element.dataset['seen']) tell({ at: element.currentTime })
         return
       }
       tell({ isOn: true, trouble: undefined })
