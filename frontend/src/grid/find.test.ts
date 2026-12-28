@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { boxOf, dayOf, indexOf, photoAt, photoNear, placeOf, visible } from './find'
+import { beside, boxOf, dayOf, indexOf, photoAt, photoNear, placeOf, rowOf, visible } from './find'
 import { layout, type Options } from './layout'
 import { madeUp, month, numbers, withoutDays } from './madeUp'
 
@@ -93,4 +93,31 @@ test('the day of a photo', () => {
     { month: '2041-05', day: 9 },
   ])
   expect(dayOf(layout(withoutDays(months), options), 3)).toEqual({ month: '2041-05', day: undefined })
+})
+
+test.each(looks)('the keys go to the photo beside, and to the nearest one in the next row: %j', (look) => {
+  const l = layout(madeUp(600, 90), { ...options, ...look })
+  const middle = (i: number) => {
+    const { x, width } = boxOf(l, i)
+    return x + width / 2
+  }
+  for (let i = 0; i < l.count; i++) {
+    expect(beside(l, i, 'ArrowRight')).toBe(i + 1 < l.count ? i + 1 : undefined)
+    expect(beside(l, i, 'ArrowLeft')).toBe(i > 0 ? i - 1 : undefined)
+    for (const [way, by] of [
+      ['ArrowDown', 1],
+      ['ArrowUp', -1],
+    ] as const) {
+      const row = rowOf(l, i) + by
+      const there = Array.from({ length: l.count }, (_, k) => k).filter((k) => rowOf(l, k) === row)
+      const found = beside(l, i, way)
+      if (there.length === 0) expect(found).toBeUndefined()
+      else {
+        expect(there).toContain(found)
+        const far = (k: number) => Math.abs(middle(k) - middle(i))
+        expect(far(found ?? -1)).toBe(Math.min(...there.map(far)))
+      }
+    }
+    if (i > 60) i += 37
+  }
 })

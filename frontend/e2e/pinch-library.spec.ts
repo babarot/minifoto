@@ -8,7 +8,7 @@ import { Fingers, send } from './pinch'
 
 /** The number of columns, by all the photos in the page: those that have no name yet are in their places. */
 const inRow = (page: Page) =>
-  region(page).evaluate((e) => new Set([...e.querySelectorAll<HTMLElement>(':scope > div:first-child > div')].map((photo) => photo.style.left)).size)
+  region(page).evaluate((e) => new Set([...e.querySelectorAll<HTMLElement>(':scope > div:first-child > button')].map((photo) => photo.style.left)).size)
 
 /** The middle of the screen, where the fingers are. */
 const middleOf = (page: Page) => {
@@ -17,13 +17,13 @@ const middleOf = (page: Page) => {
 }
 
 const photoAt = (page: Page, { x, y }: { x: number; y: number }) =>
-  page.evaluate(([left, top]) => document.elementFromPoint(left, top)?.closest('[role=img]')?.getAttribute('aria-label') ?? '', [x, y] as const)
+  page.evaluate(([left, top]) => document.elementFromPoint(left, top)?.closest('button[aria-label]')?.getAttribute('aria-label') ?? '', [x, y] as const)
 
 /** Whether a photo is seen at a height, give or take the gap between two rows. */
 const isAt = (page: Page, name: string, y: number) =>
   region(page).evaluate(
     (e, [label, at]) =>
-      [...e.querySelectorAll('[role=img]')].some((photo) => {
+      [...e.querySelectorAll('button[aria-label]')].some((photo) => {
         const { top, bottom } = photo.getBoundingClientRect()
         return photo.getAttribute('aria-label') === label && top - 2 <= at && at <= bottom + 2
       }),
@@ -31,7 +31,7 @@ const isAt = (page: Page, name: string, y: number) =>
   )
 
 const pinch = (page: Page, deltaY: number, { x, y } = middleOf(page)) =>
-  send(page, '[role=region] [role=img]', 'wheel', { ctrlKey: true, deltaY, deltaMode: 0, clientX: x, clientY: y })
+  send(page, '[role=region] button[aria-label]', 'wheel', { ctrlKey: true, deltaY, deltaMode: 0, clientX: x, clientY: y })
 
 test('a pinch changes the columns, and they are there when the page is opened again', async ({ page }) => {
   await open(page)
@@ -188,7 +188,7 @@ for (const way of ['buttons', 'pinch', 'width'] as const) {
       await expect.poll(() => region(page).evaluate((e) => e.scrollHeight)).not.toBe(high)
     } else {
       const { x } = middleOf(page)
-      const y = await region(page).evaluate((e) => [...e.querySelectorAll('h2 + [role=img]')].map((p) => p.getBoundingClientRect()).find((b) => b.top > 60)?.top ?? 0)
+      const y = await region(page).evaluate((e) => [...e.querySelectorAll('h2 + button[aria-label]')].map((p) => p.getBoundingClientRect()).find((b) => b.top > 60)?.top ?? 0)
       await pinch(page, -30, { x, y: y + 1 })
     }
     await rest(page)

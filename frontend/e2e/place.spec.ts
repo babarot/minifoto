@@ -21,7 +21,7 @@ for (const [how, back] of [
       await ready(page)
       await expect.poll(() => below(page, name)).toBe(30)
     }
-    await expect(region(page).getByRole('img', { name, exact: true }).locator('img')).toHaveCSS('opacity', '1')
+    await expect(region(page).getByRole('button', { name, exact: true }).locator('img')).toHaveCSS('opacity', '1')
   })
 }
 
@@ -109,7 +109,7 @@ for (const [what, one, other] of [
       await turn(page, one)
 
       await scrollToRow(page, 3000)
-      await send(page, '[role=region] [role=img]', 'wheel', { ctrlKey: true, deltaY: 30, deltaMode: 0, clientX: 200, clientY: 300 })
+      await send(page, '[role=region] button[aria-label]', 'wheel', { ctrlKey: true, deltaY: 30, deltaMode: 0, clientX: 200, clientY: 300 })
       await rest(page)
       for (const top of [undefined, 1_000_000]) {
         if (top !== undefined) await scrollTo(page, top)

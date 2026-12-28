@@ -54,7 +54,7 @@ test('the photos start below the header and pass under it, and the page itself d
   expect(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight - innerHeight])).toEqual([0, 0])
   await scrollTo(page, 300)
   await expect
-    .poll(() => page.evaluate(() => Math.min(...[...document.querySelectorAll('[role=region] [role=img]')].map((e) => e.getBoundingClientRect().top))))
+    .poll(() => page.evaluate(() => Math.min(...[...document.querySelectorAll('[role=region] button[aria-label]')].map((e) => e.getBoundingClientRect().top))))
     .toBeLessThan(0)
 })
 
@@ -64,7 +64,7 @@ test('on a phone the colors of the first photos go on under the header', async (
   const under = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('[role=region] canvas')]
-        .filter((e) => !e.closest('[role=img]') && e.getClientRects().length > 0)
+        .filter((e) => !e.closest('button[aria-label]') && e.getClientRects().length > 0)
         .map((e) => e.getBoundingClientRect())
         .map(({ x, y, width, height }) => ({ x, y, width, height })),
     )
@@ -74,7 +74,7 @@ test('on a phone the colors of the first photos go on under the header', async (
   }
   await expect.poll(async () => (await under()).length).toBe(3)
   const row = await page.evaluate(() =>
-    [...document.querySelectorAll('[role=region] [role=img]')].slice(0, 3).map((e) => e.getBoundingClientRect()).map(({ x, width }) => ({ x, width })),
+    [...document.querySelectorAll('[role=region] button[aria-label]')].slice(0, 3).map((e) => e.getBoundingClientRect()).map(({ x, width }) => ({ x, width })),
   )
   expect(await under()).toEqual(row.map((photo) => ({ ...photo, y: 0, height: bottom })))
 })
@@ -93,8 +93,8 @@ test('the tabs are at the bottom of a phone, and in the header of a wide screen'
   }
   // The last photos can be scrolled out from behind them
   await scrollTo(page, await region(page).evaluate((e) => e.scrollHeight))
-  await expect(region(page).getByRole('img', { name: /2020/ }).last()).toBeInViewport({ ratio: 1 })
-  const last = await region(page).getByRole('img').last().boundingBox()
+  await expect(region(page).getByRole('button', { name: /2020/ }).last()).toBeInViewport({ ratio: 1 })
+  const last = await region(page).getByRole('button').last().boundingBox()
   expect((last?.y ?? Infinity) + (last?.height ?? 0)).toBeLessThanOrEqual(isWide(page) ? height : tabs.y)
 
   await page.getByRole('link', { name: words.collections }).click()
@@ -109,7 +109,7 @@ test('the last photo ends above the tabs, also where a phone has a bar below the
     await scrollTo(page, 1_000_000)
     await expect.poll(() => region(page).evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop)).toBe(0)
     await named(region(page))
-    const last = await region(page).evaluate((e) => Math.max(...[...e.querySelectorAll('[role=img]')].map((photo) => photo.getBoundingClientRect().bottom)))
+    const last = await region(page).evaluate((e) => Math.max(...[...e.querySelectorAll('button[aria-label]')].map((photo) => photo.getBoundingClientRect().bottom)))
     const tabs = await page.getByRole('navigation').boundingBox()
     return [(page.viewportSize()?.height ?? 0) - last, (tabs?.y ?? 0) - last]
   }

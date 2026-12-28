@@ -27,10 +27,21 @@
 .cell {
   position: absolute;
   overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: var(--color-empty);
+  font: inherit;
+  /* A finger that only scrolls would have a photo flash */
+  -webkit-tap-highlight-color: transparent;
   contain: strict;
   /* move.ts counts from there */
   transform-origin: 0 0;
+}
+
+.cell:focus-visible {
+  outline: var(--outline);
+  outline-offset: -3px;
 }
 
 .cell > canvas,

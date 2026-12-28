@@ -21,7 +21,7 @@ test.describe('with fingers', () => {
     const photo = await photoAt(grid, ...middle)
     expect(photo).toBeTruthy()
     await fingers.down(...around(45))
-    const touched = await grid.evaluateHandle(() => document.elementFromPoint(180, 255)?.closest('[role=img]'))
+    const touched = await grid.evaluateHandle(() => document.elementFromPoint(180, 255)?.closest('button[aria-label]'))
     await fingers.to(around(290))
     expect((await told(grid)).chosen).toEqual([7, 5, 3, 2, 1])
     expect(await touched.evaluate((e) => e?.isConnected)).toBe(false)
@@ -137,13 +137,13 @@ const gesture = (scale: number) => ({ scale, clientX: 180, clientY: 300 })
 test('touch events change the columns, and are kept from the browser', async ({ grid }) => {
   await open(grid, { columns: 3, top: 3000 })
   const photo = await photoAt(grid, ...middle)
-  expect(await send(grid, '[role=img]', 'touchstart', touches(50))).toBe(true)
-  expect(await send(grid, '[role=img]', 'touchmove', touches(70))).toBe(true)
-  expect(await send(grid, '[role=img]', 'touchmove', touches(95))).toBe(true)
-  await send(grid, '[role=img]', 'touchend', { touches: [] })
+  expect(await send(grid, 'button[aria-label]', 'touchstart', touches(50))).toBe(true)
+  expect(await send(grid, 'button[aria-label]', 'touchmove', touches(70))).toBe(true)
+  expect(await send(grid, 'button[aria-label]', 'touchmove', touches(95))).toBe(true)
+  await send(grid, 'button[aria-label]', 'touchend', { touches: [] })
   expect((await told(grid)).chosen).toEqual([2, 1])
   expect(await isAt(grid, photo, 300)).toBe(true)
-  expect(await send(grid, '[role=img]', 'touchstart', { touches: [{ x: 10, y: 10 }] })).toBe(false)
+  expect(await send(grid, 'button[aria-label]', 'touchstart', { touches: [{ x: 10, y: 10 }] })).toBe(false)
 })
 
 test('a wheel with the control key changes the columns, and one without scrolls', async ({ grid }) => {
@@ -153,7 +153,7 @@ test('a wheel with the control key changes the columns, and one without scrolls'
   const kept = await grid.evaluate(() =>
     Array.from({ length: 6 }, () => {
       const turn = new WheelEvent('wheel', { ctrlKey: true, deltaY: -5, clientX: 180, clientY: 300, bubbles: true, cancelable: true })
-      window.place.querySelector('[role=img]')?.dispatchEvent(turn)
+      window.place.querySelector('button[aria-label]')?.dispatchEvent(turn)
       return turn.defaultPrevented
     }),
   )
@@ -162,13 +162,13 @@ test('a wheel with the control key changes the columns, and one without scrolls'
   expect(await isAt(grid, photo, 300)).toBe(true)
   await wheel(grid, 100)
   expect((await told(grid)).chosen).toEqual([2, 3])
-  expect(await send(grid, '[role=img]', 'wheel', { ctrlKey: false, deltaY: 100, deltaMode: 0 })).toBe(false)
+  expect(await send(grid, 'button[aria-label]', 'wheel', { ctrlKey: false, deltaY: 100, deltaMode: 0 })).toBe(false)
   expect((await told(grid)).chosen).toEqual([2, 3])
 })
 
 test('a trackpad pinches again after a finger whose photo has scrolled away', async ({ grid }) => {
   await open(grid, { columns: 3, top: 3000 })
-  const photo = await grid.evaluateHandle(() => window.place.querySelector('[role=img]'))
+  const photo = await grid.evaluateHandle(() => window.place.querySelector('button[aria-label]'))
   const finger = (type: string, isDown: boolean) =>
     photo.evaluate(
       (target, [name, down]) => {
@@ -187,9 +187,9 @@ test('a trackpad pinches again after a finger whose photo has scrolled away', as
 
 test('gesture events change the columns', async ({ grid }) => {
   await open(grid, { columns: 3, top: 3000 })
-  expect(await send(grid, '[role=img]', 'gesturestart', gesture(1))).toBe(true)
-  for (const scale of [1.2, 1.4, 1.9, 0.9]) expect(await send(grid, '[role=img]', 'gesturechange', gesture(scale))).toBe(true)
-  await send(grid, '[role=img]', 'gestureend', gesture(0.9))
+  expect(await send(grid, 'button[aria-label]', 'gesturestart', gesture(1))).toBe(true)
+  for (const scale of [1.2, 1.4, 1.9, 0.9]) expect(await send(grid, 'button[aria-label]', 'gesturechange', gesture(scale))).toBe(true)
+  await send(grid, 'button[aria-label]', 'gestureend', gesture(0.9))
   expect((await told(grid)).chosen).toEqual([2, 1, 2])
 })
 
@@ -200,12 +200,12 @@ test('what something else has taken changes nothing', async ({ grid }) => {
       window.place.addEventListener(name, (e) => e.preventDefault(), { passive: false })
     }
   })
-  await send(grid, '[role=img]', 'touchstart', touches(50))
-  await send(grid, '[role=img]', 'touchmove', touches(200))
-  await send(grid, '[role=img]', 'touchend', { touches: [] })
+  await send(grid, 'button[aria-label]', 'touchstart', touches(50))
+  await send(grid, 'button[aria-label]', 'touchmove', touches(200))
+  await send(grid, 'button[aria-label]', 'touchend', { touches: [] })
   await wheel(grid, -100)
-  await send(grid, '[role=img]', 'gesturestart', gesture(1))
-  await send(grid, '[role=img]', 'gesturechange', gesture(3))
+  await send(grid, 'button[aria-label]', 'gesturestart', gesture(1))
+  await send(grid, 'button[aria-label]', 'gesturechange', gesture(3))
   expect((await told(grid)).chosen).toEqual([])
 })
 
@@ -330,8 +330,8 @@ test('the list changes in the middle of a pinch, and the photo between the finge
   await open(grid, { columns: 3, top: 500, time: '1000s' })
   const photo = await photoAt(grid, ...middle)
   expect(photo).toBeTruthy()
-  await send(grid, '[role=img]', 'touchstart', touches(50))
-  await send(grid, '[role=img]', 'touchmove', touches(70))
+  await send(grid, 'button[aria-label]', 'touchstart', touches(50))
+  await send(grid, 'button[aria-label]', 'touchmove', touches(70))
   expect(await moving(grid)).toBeGreaterThan(0)
   await change(grid, 3)
   await comeBack(grid)
@@ -345,7 +345,7 @@ test('the list changes in the middle of a pinch, and the photo between the finge
     [70, 2],
     [50, 3],
   ] as const) {
-    await send(grid, '[role=img]', 'touchmove', touches(far))
+    await send(grid, 'button[aria-label]', 'touchmove', touches(far))
     await holdAt(grid, 0.999_999)
     expect((await told(grid)).wanted).toBe(columns)
     expect(await isAt(grid, photo, 300)).toBe(true)
@@ -375,7 +375,7 @@ test('photos move for as long as the styles say', async ({ grid }) => {
 test('closed, it takes no more pinches, not even of a photo that is gone', async ({ grid }) => {
   await open(grid, { columns: 9, top: 700 })
   const kept = await grid.evaluate(() => {
-    const target = window.place.querySelector('[role=img]')
+    const target = window.place.querySelector('button[aria-label]')
     if (!target) throw new Error('no photo')
     const event = (name: string, far: number) => {
       const touching = [300 - far, 300 + far].map((clientY, identifier) => ({ identifier, clientX: 180, clientY, target }))

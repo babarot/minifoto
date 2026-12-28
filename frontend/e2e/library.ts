@@ -10,7 +10,7 @@ export const region = (page: Page) => page.getByRole('region')
 export const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 900
 
 /** Waits until the photos are there, with their names, and can be scrolled. */
-export const ready = (page: Page) => expect(region(page).getByRole('img').first()).toBeVisible()
+export const ready = (page: Page) => expect(region(page).getByRole('button').first()).toBeVisible()
 
 /** Scrolls by so much, and waits until the grid is told and has drawn it. */
 export const scrollBy = (page: Page, by: number) =>
@@ -34,7 +34,7 @@ export const seen = (page: Page) =>
   page.evaluate(() => {
     const head = document.querySelector('header')
     const bottom = head?.getBoundingClientRect().bottom ?? 0
-    const photos = [...document.querySelectorAll('[role=region] [role=img]')]
+    const photos = [...document.querySelectorAll('[role=region] button[aria-label]')]
     const first = photos.find((e) => e.getBoundingClientRect().bottom > bottom)
     const lines = [...(head?.querySelectorAll('p') ?? [])].map((e) => e.textContent)
     return { lines, name: first?.getAttribute('aria-label') ?? '', top: first?.getBoundingClientRect().top, bottom }
@@ -52,7 +52,7 @@ export async function scrollToRow(page: Page, about: number) {
   await named(region(page))
   const down = await page.evaluate(() => {
     const bottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
-    const tops = [...document.querySelectorAll('[role=region] [role=img]')].map((e) => e.getBoundingClientRect().top)
+    const tops = [...document.querySelectorAll('[role=region] button[aria-label]')].map((e) => e.getBoundingClientRect().top)
     return Math.min(...tops.filter((top) => top >= bottom)) - bottom
   })
   await scrollBy(page, down)
@@ -68,7 +68,7 @@ export async function scrollToRow(page: Page, about: number) {
 export const below = (page: Page, name: string) =>
   page.evaluate((label) => {
     const bottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
-    const photo = [...document.querySelectorAll('[role=region] [role=img]')].find((e) => e.getAttribute('aria-label') === label)
+    const photo = [...document.querySelectorAll('[role=region] button[aria-label]')].find((e) => e.getAttribute('aria-label') === label)
     return photo && photo.getBoundingClientRect().top - bottom
   }, name)
 

@@ -10,7 +10,7 @@ declare global {
   interface Window {
     pinching: Pinching
     /** What the grid under test told of, and what it is asked for. */
-    pinched: { wanted: number; chosen: number[]; looks: number; starts: number }
+    pinched: { wanted: number; chosen: number[]; looks: number; starts: number; opened: string[] }
   }
 }
 
@@ -32,10 +32,10 @@ export const test = base.extend<{ grid: Page }, { scripts: [Script, Script, Scri
 
 export const size = { width: 360, height: 600 }
 
-type Opening = { columns: number; top?: number; dates?: 'float' | 'split'; /** How long photos move, as in the CSS. */ time?: string }
+type Opening = { columns: number; top?: number; dates?: 'float' | 'split'; /** How long photos move, as in the CSS. */ time?: string; /** Whether to wait for what the months say. */ named?: boolean }
 
 /** Opens the grid, scrolled to where the test begins. */
-export async function open(page: Page, { columns, top = 0, dates = 'float', time = '0s' }: Opening) {
+export async function open(page: Page, { columns, top = 0, dates = 'float', time = '0s', named: waits = true }: Opening) {
   await page.evaluate(
     ({ size: { width, height }, columns: wanted, dates: as, time: lasts }) => {
       const place = document.createElement('div')
@@ -44,7 +44,7 @@ export async function open(page: Page, { columns, top = 0, dates = 'float', time
       place.style.setProperty('--time-move', lasts)
       document.body.append(place)
       window.place = place
-      const told = { wanted, chosen: [] as number[], looks: 0, starts: 0 }
+      const told = { wanted, chosen: [] as number[], looks: 0, starts: 0, opened: [] as string[] }
       window.pinched = told
       window.grid = (window.drawing as Grid).createGrid(place, window.store.photos.view('library'), {
         columns: () => told.wanted,
@@ -54,6 +54,16 @@ export async function open(page: Page, { columns, top = 0, dates = 'float', time
         },
         look: () => void told.looks++,
         start: () => void told.starts++,
+        open: (index) => {
+          // The photo of that number, by where it has to be in rows of squares
+          const [column, row] = [index % told.wanted, Math.floor(index / told.wanted)]
+          const found = [...place.querySelectorAll('button')].find((e) => {
+            const side = e.offsetHeight + 2
+            const down = e.offsetTop - row * side
+            return Math.round(e.offsetLeft / side) === column && down >= 0 && down < side
+          })
+          told.opened.push(found?.ariaLabel ?? `no photo ${index}`)
+        },
         shape: 'square',
         dates: as,
         covered: 0,
@@ -62,7 +72,8 @@ export async function open(page: Page, { columns, top = 0, dates = 'float', time
     },
     { size, columns, dates, time },
   )
-  await page.waitForFunction(() => window.place.querySelector('[role=img]'))
+  if (!waits) return void (await page.waitForFunction(() => window.place.querySelector('button')))
+  await page.waitForFunction(() => window.place.querySelector('button[aria-label]'))
   await scrollTo(page, top)
 }
 
@@ -91,7 +102,7 @@ export type Spot = { name: string; x: number; y: number; width: number; height: 
 /** Where photos and headings are seen, on their way as well. Those of the same name are left out. */
 export const spots = (page: Page): Promise<Spot[]> =>
   page.evaluate(() => {
-    const all = [...window.place.querySelectorAll<HTMLElement>('[role=img], h2')].map((e) => {
+    const all = [...window.place.querySelectorAll<HTMLElement>('button[aria-label], h2')].map((e) => {
       const { x, y, width, height } = e.getBoundingClientRect()
       return { name: e.getAttribute('aria-label') ?? e.textContent, x, y, width, height }
     })
@@ -100,13 +111,13 @@ export const spots = (page: Page): Promise<Spot[]> =>
 
 /** The name of the photo at a point of the screen. */
 export const photoAt = (page: Page, x: number, y: number) =>
-  page.evaluate(([left, top]) => document.elementFromPoint(left, top)?.closest('[role=img]')?.getAttribute('aria-label'), [x, y] as const)
+  page.evaluate(([left, top]) => document.elementFromPoint(left, top)?.closest('button[aria-label]')?.getAttribute('aria-label'), [x, y] as const)
 
 /** Whether a photo is at a height of the screen. Sideways it goes where its number has it. */
 export const isAt = (page: Page, name: string | null | undefined, y: number) =>
   page.evaluate(
     ([label, at]) =>
-      [...window.place.querySelectorAll('[role=img]')].some((e) => {
+      [...window.place.querySelectorAll('button[aria-label]')].some((e) => {
         const { top, bottom } = e.getBoundingClientRect()
         return e.getAttribute('aria-label') === label && top - 2 <= at && at <= bottom + 2
       }),
@@ -130,7 +141,7 @@ export const send = (page: Page, on: string, type: string, more: { [name: string
   )
 
 /** Turns a wheel as a trackpad does for a pinch. */
-export const wheel = (page: Page, deltaY: number, on = '[role=img]') =>
+export const wheel = (page: Page, deltaY: number, on = 'button[aria-label]') =>
   send(page, on, 'wheel', { ctrlKey: true, deltaY, deltaMode: 0, clientX: 180, clientY: 300 })
 
 type Point = [x: number, y: number]

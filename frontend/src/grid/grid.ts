@@ -2,7 +2,7 @@ import { picture } from '@/api/client'
 import { monthAt, type List, type ListChange, type PhotoView } from '@/photos'
 import { DayCell, PhotoCell } from './cells'
 import { isNarrow, stepOf } from './columns'
-import { boxOf, headingOf, visible } from './find'
+import { beside, boxOf, headingOf, visible, type Way } from './find'
 import { holdAt, holdTop, moved, scrollFor, type Anchor, type View } from './hold'
 import { layout, type Layout, type Options } from './layout'
 import { isSeen, milliseconds, move, type Rect } from './move'
@@ -51,6 +51,8 @@ export type GridOptions = Pick<Options, 'shape' | 'dates' | 'bottom'> & {
    * the list, it starts at the top.
    */
   start?(list: List): Anchor | undefined
+  /** Is told which photo was pressed, or chosen with the keys. */
+  open?(index: number): void
 }
 
 export type Grid = {
@@ -117,6 +119,12 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   let last = { at: 0, top: 0 }
   let isRushing = false
 
+  /** The photo that last had the focus, and the one the Tab key stops at. */
+  let chosen: number | undefined
+  let tabbed: PhotoCell | undefined
+  /** Whether the finger that is down has stopped a scroll. */
+  let hasStopped = false
+
   /** Between two fingers, for as long as there are any. */
   let pinch: Middle | undefined
   /** Whether photos are on their way to new places, and what shows them there. */
@@ -179,13 +187,16 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     if (before) anchor ??= holdTop(before, isHidden() ? seen : viewNow())
     else anchor = options.start?.(now)
     const after = layOut(now.bones, next)
+    let hadFocus = false
     if (!before && anchor && !(anchor.index >= 0 && anchor.index < after.count)) anchor = undefined
     if (before && change) {
       if (anchor) {
         const index = change.place(anchor.index) ?? moved(before, after, anchor.index)
         anchor = index === undefined ? undefined : { ...anchor, index }
       }
+      hadFocus = focused() !== undefined
       renumber(change)
+      if (chosen !== undefined) chosen = change.place(chosen)
     }
     list = now
     l = after
@@ -201,6 +212,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     if (before || anchor) goBack()
     if (wasAt) startMoving(wasAt)
     else draw()
+    // The photo may be gone, or have come into the page anew
+    if (hadFocus && focused() === undefined) giveFocus(chosen)
   }
 
   const viewNow = (): View => ({ scrollTop: place.scrollTop, height: place.clientHeight, covered: options.covered })
@@ -368,7 +381,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     seen = viewNow()
     const { scrollTop: top, height } = seen
     const found = visible(l, top - (isMoving ? near : above) * height, top + (1 + (isMoving ? near : below)) * height)
-    withLeaving(l, found)
+    // Without what has the focus, the keys would have nowhere to go on from
+    withOthers(l, found, focused())
 
     const wanted = new Set(found.photos.map((box) => box.index))
     for (const [index, cell] of cells) {
@@ -427,18 +441,99 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     gone = []
     if (!stopRest) drawBlurs()
     firstInSight = found.photos.find((box) => box.y + box.height > top + options.covered && box.y < top + height)?.index
+    stopTab()
     tell()
+  }
+
+  // Which photo is chosen
+
+  /** The photo that has the focus. */
+  const focused = () => (chosen !== undefined && cells.get(chosen)?.element === document.activeElement ? chosen : undefined)
+
+  const cellOf = (target: EventTarget | null) =>
+    [...cells].find(([, { element }]) => target instanceof Node && element.contains(target))
+
+  /** Has the Tab key stop at one photo: the one chosen last, or the first in sight once that is off the screen. */
+  function stopTab() {
+    const latest = chosen === undefined ? undefined : cells.get(chosen)
+    const isNear = latest && (focused() !== undefined || onScreen.includes(latest))
+    const next = isNear ? latest : firstInSight === undefined ? undefined : cells.get(firstInSight)
+    // Nothing is known of it yet
+    const now = next?.url === undefined ? undefined : next
+    if (now === tabbed) return
+    if (tabbed) tabbed.element.tabIndex = -1
+    if (now) now.element.tabIndex = 0
+    tabbed = now
+  }
+
+  /** Scrolls until a photo is between what covers the list above and below, and no further. */
+  function bring(index: number) {
+    if (!l || isHidden()) return
+    const { y, height } = boxOf(l, index)
+    const [top, bottom] = [y - options.covered, y + height + options.bottom - place.clientHeight]
+    if (place.scrollTop > top || bottom > top) place.scrollTop = top
+    else if (place.scrollTop < bottom) place.scrollTop = bottom
+    else return
+    draw()
+  }
+
+  /** Gives a photo the focus, or the list when there is none. */
+  function giveFocus(index: number | undefined) {
+    const cell = index === undefined ? undefined : cells.get(index)
+    if (cell) cell.focus()
+    else place.focus({ preventScroll: true })
+  }
+
+  function onFocus({ target }: Event) {
+    const found = cellOf(target)
+    if (!found) return
+    ;[chosen] = found
+    // What has the focus must not be hidden from those who hear the page
+    found[1].element.ariaHidden = null
+    stopTab()
+  }
+
+  function onDown({ pointerType }: PointerEvent) {
+    hasStopped = pointerType !== 'mouse' && stopRest !== undefined
+  }
+
+  function onClick({ target, detail, clientY }: MouseEvent) {
+    const found = cellOf(target)
+    if (!found) return
+    const [index, cell] = found
+    // With the keys there is no place, and nothing to take it for by mistake
+    const isPress = detail > 0
+    // The header lets through what is pressed beside its buttons
+    const isScroll = isPress && hasStopped
+    hasStopped = false
+    if (isScroll || (isPress && clientY - place.getBoundingClientRect().top < options.covered)) return
+    if (cell.url !== undefined) options.open?.(index)
+  }
+
+  const isWay = (key: string): key is Way => key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown'
+
+  function onKey(event: KeyboardEvent) {
+    const from = focused()
+    if (!l || from === undefined || !isWay(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const to = beside(l, from, event.key)
+    // Past the ends the key scrolls, as it does without a photo
+    if (to === undefined) return
+    event.preventDefault()
+    bring(to)
+    giveFocus(to)
   }
 
   function tell() {
     if (l && !isHidden()) options.look?.(l, firstInSight)
   }
 
-  /** Adds what has left the screen, for as long as it is on its way. */
-  function withLeaving(of: Layout, found: ReturnType<typeof visible>) {
+  /** Adds what has left the screen, for as long as it is on its way, and one more photo. */
+  function withOthers(of: Layout, found: ReturnType<typeof visible>, one: number | undefined) {
     const photos = new Set(found.photos.map((box) => box.index))
     const headings = new Set(found.headings.map((heading) => heading.first))
-    const gonePhotos = [...leaving.photos].filter((index) => !photos.has(index))
+    const others = new Set(leaving.photos)
+    if (one !== undefined) others.add(one)
+    const gonePhotos = [...others].filter((index) => !photos.has(index))
     const goneDays = [...leaving.days].filter((at) => !headings.has(at))
     if (gonePhotos.length > 0) found.photos = [...found.photos, ...gonePhotos.map((index) => boxOf(of, index))].toSorted((a, b) => a.index - b.index)
     if (goneDays.length > 0) found.headings = [...found.headings, ...goneDays.map((at) => headingOf(of, at))].toSorted((a, b) => a.first - b.first)
@@ -520,6 +615,10 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   sizes.observe(place)
   place.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('visibilitychange', onPage)
+  all.addEventListener('focusin', onFocus)
+  all.addEventListener('pointerdown', onDown)
+  all.addEventListener('click', onClick)
+  all.addEventListener('keydown', onKey)
   const stops = [
     view.watch((change) => {
       if (view.state().list !== list) arrange(change)
@@ -529,6 +628,7 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
       if (month === undefined || !list) return
       for (const [index, cell] of cells) if (monthAt(list, index) === month) fill(cell, index, list)
       if (isHidden()) return
+      stopTab()
       readPictures()
       if (!stopRest) drawBlurs()
     }),

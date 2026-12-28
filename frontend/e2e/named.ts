@@ -7,4 +7,4 @@ import { expect, type Locator } from '@playwright/test'
  * where it scrolled to has to wait for it. Most months are read one at a
  * time, and with many columns there are many of them in the page.
  */
-export const named = (place: Locator) => expect(place.locator(':scope > div:first-child > div:not([role=img])')).toHaveCount(0, { timeout: 15_000 })
+export const named = (place: Locator) => expect(place.locator(':scope > div:first-child > button:not([aria-label])')).toHaveCount(0, { timeout: 15_000 })

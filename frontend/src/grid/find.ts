@@ -104,6 +104,21 @@ export function photoNear(l: Layout, x: number, y: number): number | undefined {
   return boxNear(boxesOf(l, Math.max(lastUpTo(l.rowTop, y), below)), x)?.index
 }
 
+/** The keys that go from one photo to another. */
+export type Way = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'
+
+/** The photo a key goes to: the one before or after, or in the next row the one whose middle is nearest. */
+export function beside(l: Layout, index: number, way: Way): number | undefined {
+  if (way === 'ArrowLeft') return index > 0 ? index - 1 : undefined
+  if (way === 'ArrowRight') return index + 1 < l.count ? index + 1 : undefined
+  const row = rowOf(l, index) + (way === 'ArrowDown' ? 1 : -1)
+  if (row < 0 || row >= l.rowTop.length) return undefined
+  const middle = ({ x, width }: Box) => x + width / 2
+  const from = middle(boxOf(l, index))
+  const far = (box: Box) => Math.abs(middle(box) - from)
+  return boxesOf(l, row).reduce((best, box) => (far(box) < far(best) ? box : best)).index
+}
+
 /** Which month a photo is in, and which one of it, both counted from 0. */
 export function placeOf(l: Layout, index: number): { month: number; at: number } {
   // Months without photos would share a start: the last one is the one with the photo

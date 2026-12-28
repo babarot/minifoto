@@ -17,16 +17,16 @@ const region = (page: Page, name: string) => page.getByRole('region', { name, ex
 test('the photos are there by date, each with a name, to the last one', async ({ page, words }) => {
   await page.goto('./')
   const list = region(page, words.photoCount(420))
-  const photos = list.getByRole('img', { name: new RegExp(`^(${words.photo}|${words.video}).*20\\d\\d`) })
+  const photos = list.getByRole('button', { name: new RegExp(`^(${words.photo}|${words.video}).*20\\d\\d`) })
   await expect(photos.first()).toBeInViewport()
   await expect(photos.first().locator('img')).toHaveJSProperty('complete', true)
-  await expect(list.getByRole('img', { name: new RegExp(`^${words.photo}.*2021`) }).first()).toBeVisible()
+  await expect(list.getByRole('button', { name: new RegExp(`^${words.photo}.*2021`) }).first()).toBeVisible()
   // Only those near the screen are in the page
   expect(await photos.count()).toBeLessThan(200)
 
   await list.focus()
   await page.keyboard.press('End')
-  await expect(list.getByRole('img', { name: /2020/ }).last()).toBeInViewport({ ratio: 0.9 })
+  await expect(list.getByRole('button', { name: /2020/ }).last()).toBeInViewport({ ratio: 0.9 })
   await expect.poll(() => list.evaluate((e) => Math.ceil(e.scrollTop + e.clientHeight) >= e.scrollHeight)).toBe(true)
   await page.keyboard.press('Home')
   await expect.poll(() => list.evaluate((e) => e.scrollTop)).toBe(0)
@@ -36,14 +36,14 @@ test('the photos are there by date, each with a name, to the last one', async ({
 test('a favorite and the length of a video are named and shown', async ({ page, words }) => {
   await page.goto('./')
   const list = region(page, words.photoCount(420))
-  const video = list.getByRole('img', { name: new RegExp(`^${words.video}`) }).first()
+  const video = list.getByRole('button', { name: new RegExp(`^${words.video}`) }).first()
   await expect(async () => {
     if ((await video.count()) === 0) await list.evaluate((e) => e.scrollBy(0, e.clientHeight))
     await expect(video).toBeAttached({ timeout: 200 })
   }).toPass()
   const length = /\d+:\d\d/.exec((await video.getAttribute('aria-label')) ?? '')?.[0] ?? 'none'
   await expect(video.getByText(length, { exact: true })).toBeVisible()
-  const favorite = list.getByRole('img', { name: new RegExp(`${words.favorite}$`) }).first()
+  const favorite = list.getByRole('button', { name: new RegExp(`${words.favorite}$`) }).first()
   await expect(async () => {
     if ((await favorite.count()) === 0) await list.evaluate((e) => e.scrollBy(0, e.clientHeight))
     await expect(favorite).toBeAttached({ timeout: 200 })

@@ -255,7 +255,7 @@ test('an answer of an updated server loads the page again, once', async ({ page,
   await page.goto('./')
   await expect.poll(() => seen.opened).toBe(2)
   await expect(page.locator('meta[name="minifoto-build"]')).not.toHaveAttribute('content', old)
-  await expect(page.getByRole('region', { name: words.photoCount(420) }).getByRole('img').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: words.photoCount(420) }).getByRole('button').first()).toBeVisible()
   // Only the page from before the update asked. Now it is asked because it is
   // shown again
   expect(seen.asked).toBe(1)
@@ -268,7 +268,7 @@ test('answers of an updated server do not go on loading a page that stays old', 
   seen.pageBuild = old
   await page.goto('./')
   await expect.poll(() => seen.opened).toBe(2)
-  await expect(page.getByRole('region', { name: words.photoCount(420) }).getByRole('img').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: words.photoCount(420) }).getByRole('button').first()).toBeVisible()
   // Each of the two asked once, because of the first answer it had
   await expect.poll(() => seen.asked).toBe(2)
   await showAndStay(page, seen)

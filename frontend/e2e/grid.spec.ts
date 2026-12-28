@@ -59,7 +59,7 @@ type Seen = { name: string | null; x: number; y: number; width: number; height: 
 const seen = (page: Page): Promise<Seen[]> =>
   page.evaluate(() => {
     const from = window.place.getBoundingClientRect()
-    return [...window.place.querySelectorAll<HTMLElement>('div > div > div')].map((e) => {
+    return [...window.place.querySelectorAll<HTMLElement>('div > div > button')].map((e) => {
       const { x, y, width, height } = e.getBoundingClientRect()
       const image = e.querySelector('img')
       return {
@@ -183,12 +183,12 @@ test('the color is first, then the blur once it rests, and the picture over it',
   await everyMonth(grid)
   await stopClock(grid)
   await grid.evaluate(() => {
-    for (const e of window.place.querySelectorAll('[role=img]')) e.setAttribute('data-old', '')
+    for (const e of window.place.querySelectorAll('button[aria-label]')) e.setAttribute('data-old', '')
   })
   await scrollOn(grid, 5, 300)
   const fresh = () =>
     grid.evaluate(() =>
-      [...window.place.querySelectorAll<HTMLElement>('[role=img]:not([data-old])')].map((e) => ({
+      [...window.place.querySelectorAll<HTMLElement>('button[aria-label]:not([data-old])')].map((e) => ({
         color: e.style.backgroundColor,
         blur: e.querySelector('canvas') !== null,
       })),
@@ -261,7 +261,7 @@ test('what is no picture is taken away again', async ({ grid }) => {
   await grid.route('**/api/photo/**', (route) => (failing ? route.fulfill({ contentType: 'image/jpeg', body: 'made up' }) : route.continue()))
   await open(grid)
   await expect.poll(async () => onScreen(await seen(grid)).every((p) => p.blur)).toBe(true)
-  await expect(grid.locator('[role=img] img')).toHaveCount(0)
+  await expect(grid.locator('button[aria-label] img')).toHaveCount(0)
   failing = false
   await settled(grid)
 })
@@ -478,7 +478,7 @@ const startWith = (page: Page, anchor: { index: number; within: number; y: numbe
 /** Where a photo of the list is on the screen, with rows of three squares. */
 const rowAt = (page: Page, index: number) =>
   page.evaluate((i) => {
-    const cell = window.place.querySelector<HTMLElement>(':scope > div > div')?.offsetHeight ?? 0
+    const cell = window.place.querySelector<HTMLElement>(':scope > div > button')?.offsetHeight ?? 0
     return Math.floor(i / 3) * (cell + 2) - window.place.scrollTop
   }, index)
 

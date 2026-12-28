@@ -21,7 +21,7 @@ async function choose(page: Page, words: Messages, name: string) {
 /** How many photos are beside each other in the first row in sight. */
 const inRow = (page: Page) =>
   page.evaluate(() => {
-    const tops = [...document.querySelectorAll('[role=region] > div:first-child > div')].map((e) => e.getBoundingClientRect().top)
+    const tops = [...document.querySelectorAll('[role=region] > div:first-child > button')].map((e) => e.getBoundingClientRect().top)
     return tops.filter((top) => top === tops[0]).length
   })
 

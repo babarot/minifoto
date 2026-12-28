@@ -37,11 +37,11 @@ const nowhere = { x: 0, y: 0, width: 0, height: 0 }
  * A photo. Its place is known from the start. Then come, each over the one
  * before, its average color, its blur and its picture.
  *
- * It is one image to those who hear the page, with a name of its own: what is
- * in it is not read out.
+ * It is a button, with a name of its own: what is in it is not read out. Until
+ * it is known what the photo is, there is nothing to press and nothing to hear.
  */
 export class PhotoCell {
-  readonly element = document.createElement('div')
+  readonly element = document.createElement('button')
   /** Where its picture is, once its month is there. */
   url: string | undefined
   /** Whether its picture is on the screen. */
@@ -53,6 +53,9 @@ export class PhotoCell {
 
   constructor() {
     this.element.className = styles['cell'] ?? ''
+    this.element.ariaHidden = 'true'
+    // The Tab key stops at one photo only, which the grid chooses
+    this.element.tabIndex = -1
   }
 
   /** Where it is in the list. */
@@ -88,8 +91,13 @@ export class PhotoCell {
       this.#marks.push(makeHeart())
     }
     this.element.append(...this.#marks)
-    this.element.setAttribute('role', 'img')
+    this.element.ariaHidden = null
     this.element.setAttribute('aria-label', words.together(name))
+  }
+
+  /** Gives it the focus. It is not scrolled to. */
+  focus() {
+    this.element.focus({ preventScroll: true })
   }
 
   get wantsBlur() {
