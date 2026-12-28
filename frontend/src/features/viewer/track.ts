@@ -1,13 +1,15 @@
-import { picture } from '@/api/client'
+import { photoInfo, picture } from '@/api/client'
 import type { Grid } from '@/grid/grid'
 import { ratioAt } from '@/grid/layout'
 import { milliseconds } from '@/grid/move'
-import { watchPinches } from '@/grid/pinch'
+import { watchPinches, type Middle } from '@/grid/pinch'
 import type { Clock } from '@/grid/queue'
 import type { PhotoView } from '@/photos'
 import { monthAt } from '@/photos/list'
+import { createCloseup, seenIn } from './closeup'
 import { between, fitted, followed, isPulledOut, pulled, shownIn, stepOf } from './fit'
 import { watchHand, type Drag } from './hand'
+import { createOriginal } from './original'
 import { besideOf, find, photoAt, placeAfter, type Photo, type Place } from './photo'
 import { createPictures } from './pictures'
 import { nothing, type Showing } from './showing'
@@ -101,6 +103,11 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   /** When it was opened, and whether the finger that is down is the second one of two that opened it. */
   let openedAt = -Infinity
   let isSecond = false
+  /** Whether the finger that is down has stopped the photo on its way. */
+  let isStopping = false
+  /** Whether the photo was by itself before it was pressed, and the number of that press: what is left to do for it may come too late. */
+  let wasBare = false
+  let press = 0
   /** Lets go of the finger that moves something. */
   let letGo: (() => void) | undefined
   /** Those who are told what is shown, and what they were told of last. */
@@ -141,6 +148,18 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   const widthNow = () => dialog.clientWidth
   const timeOf = (name: string) => (stillness.matches ? 0 : milliseconds(getComputedStyle(dialog).getPropertyValue(name)))
   const easing = () => getComputedStyle(dialog).getPropertyValue('--ease') || 'ease'
+
+  const original = createOriginal({ info: photoInfo }, clock)
+  const closeup = createCloseup(dialog, {
+    isBare: () => isBare,
+    setBare,
+    pixels: original.pixels,
+    ask: original.ask,
+    motion() {
+      const duration = timeOf('--time-slide')
+      return duration > 0 ? { duration, easing: easing() } : undefined
+    },
+  })
 
   // What is drawn
 
@@ -198,6 +217,8 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
 
   function tellCurrent() {
     const slide = current()
+    original.look(slide?.photo)
+    closeup.look(slide)
     // Before its month is there it is not known which photo it is
     const now = slide?.photo && { slide, id: slide.photo.id }
     if (now?.slide === told?.slide && now?.id === told?.id) return
@@ -235,11 +256,13 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     offset = 0
     row.style.transform = rowAt(0)
     const duration = timeOf('--time-slide')
-    if (from === 0 || duration === 0) return
+    if (from === 0 || duration === 0) return closeup.dropGone()
     const now = row.animate([{ transform: rowAt(from) }, { transform: rowAt(0) }], { duration, easing: easing() })
     sliding = now
     now.onfinish = () => {
-      if (sliding === now) sliding = undefined
+      if (sliding !== now) return
+      sliding = undefined
+      closeup.dropGone()
     }
   }
 
@@ -249,7 +272,12 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     letGo?.()
     if (isPulled) putBack()
     const index = besideOf(place, by, countNow())
-    if (index === undefined) return settle()
+    if (index === undefined) {
+      closeup.settle()
+      return settle()
+    }
+    press++
+    closeup.leave()
     halt()
     n += by
     offset += by * (widthNow() + between)
@@ -320,6 +348,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   function pull(): Drag {
     const slide = slides.get(n)
     settle()
+    closeup.halt()
     isPulled = true
     showBelow()
     return follow({
@@ -435,6 +464,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   function leave({ isAsked, isShown }: { isAsked: boolean; isShown: boolean }) {
     const hasPlace = phase !== 'waiting'
     phase = 'closing'
+    press++
     target = undefined
     letGo?.()
     letGo = undefined
@@ -509,6 +539,10 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   }
 
   function clear() {
+    press++
+    closeup.look(undefined)
+    closeup.dropGone()
+    original.look(undefined)
     land()
     unpull()
     isBare = false
@@ -607,38 +641,112 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     })
   }
 
+  /**
+   * Two fingers are there, or a trackpad tells of them. The hand may not know:
+   * one of them can be on a button. They take the photo from where it is
+   * seen, whatever it was about to do.
+   */
+  function pinched({ byTouch, ...middle }: Middle) {
+    if (phase === 'opening') opened()
+    const slide = slides.get(n)
+    if (phase !== 'open' || !slide) return
+    const from = seenIn(slide)
+    letGo?.()
+    if (isPulled) putBack()
+    halt()
+    if (closeup.bareAfterTwo() === undefined) return settle()
+    from.x += offset
+    offset = 0
+    settle()
+    closeup.begin(middle, byTouch, from)
+  }
+
   const wheel = createWheel(step)
   function onWheel(event: WheelEvent) {
     // With the key it is a pinch, which is seen to by itself
     if (event.ctrlKey) return
     // The browser would go back to the page before
     event.preventDefault()
+    if (phase !== 'open') return
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? lineHeight : 1
-    if (phase === 'open') wheel({ x: event.deltaX * unit, y: event.deltaY * unit }, event.timeStamp)
+    const by = { x: event.deltaX * unit, y: event.deltaY * unit }
+    if (!closeup.isZoomed()) return wheel.turn(by, event.timeStamp)
+    closeup.turn(by)
+    wheel.rest(event.timeStamp)
   }
+
+  const sizes = new ResizeObserver(() => {
+    if (closeup.isZoomed()) letGo?.()
+    closeup.resize()
+  })
+  sizes.observe(dialog)
 
   const stops = [
     view.watch(onList),
     view.watchMonths(onMonth),
     // Whatever is done with it, a pinch here is none of the list below
-    watchPinches(dialog, { begin: () => true, move: () => {}, hold: () => {}, end: () => {} }, clock),
-    watchHand(ground, {
-      touch() {
-        isSecond = clock.now() - openedAt < twice
-        if (phase === 'opening') opened()
-        if (phase !== 'open') return
-        if (isPulled) putBack()
-        halt()
+    watchPinches(
+      dialog,
+      {
+        begin(middle) {
+          pinched(middle)
+          return true
+        },
+        move: closeup.move,
+        hold: () => {},
+        end() {
+          closeup.end()
+          wheel.rest(clock.now())
+        },
       },
-      drag: (way) => (phase !== 'open' || way === 'up' ? undefined : way === 'across' ? across() : pull()),
-      tap() {
-        if (phase !== 'open') return
-        // A press on the row while it moves only stops it
-        if (offset === 0 && !isSecond) setBare(!isBare)
-        settle()
+      clock,
+    ),
+    watchHand(
+      ground,
+      {
+        touch() {
+          isSecond = clock.now() - openedAt < twice
+          isStopping = false
+          if (phase === 'opening') opened()
+          if (phase !== 'open') return
+          if (isPulled) putBack()
+          halt()
+          isStopping = closeup.touch()
+        },
+        drag(way, _, isLeft) {
+          if (phase !== 'open' || (closeup.isPinched() && !isLeft)) return undefined
+          if (closeup.isZoomed()) return follow(closeup.drag())
+          if (isLeft || way === 'up') return undefined
+          return way === 'across' ? across() : pull()
+        },
+        tap() {
+          if (phase !== 'open' || closeup.isPinched()) return false
+          // A press on what moves only stops it
+          const isOnlyStop = offset !== 0 || isStopping || isSecond
+          settle()
+          closeup.settle()
+          wasBare = isBare
+          if (isOnlyStop) return undefined
+          // What a second press would bring as well need not wait for it
+          const after = closeup.bareAfterTwo()
+          if (after === undefined || after !== isBare) return setBare(!isBare)
+          const mine = ++press
+          return () => mine === press && phase === 'open' && setBare(!isBare)
+        },
+        twice({ x, y }) {
+          if (phase !== 'open' || closeup.isPinched()) return
+          const by = offset
+          settle()
+          if (!closeup.twice({ x: x - by, y }, wasBare)) setBare(!isBare)
+        },
+        nothing() {
+          if (phase !== 'open') return
+          settle()
+          closeup.settle()
+        },
       },
-      nothing: () => phase === 'open' && settle(),
-    }),
+      clock,
+    ),
   ]
   document.addEventListener('visibilitychange', onPage)
   dialog.addEventListener('wheel', onWheel, { passive: false })
@@ -681,6 +789,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     },
     stop() {
       for (const stop of stops) stop()
+      sizes.disconnect()
       document.removeEventListener('visibilitychange', onPage)
       dialog.removeEventListener('wheel', onWheel)
       leaving?.stopWaiting()

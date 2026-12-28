@@ -13,7 +13,12 @@ const least = 4
 export function createWheel(step: (by: 1 | -1) => void) {
   let turned = 0
   let until = -Infinity
-  return ({ x, y }: { x: number; y: number }, time: number) => {
+  /** Does nothing until the wheel is still, which was turned for something else. */
+  function rest(time: number) {
+    turned = 0
+    until = Math.max(until, time + pause)
+  }
+  function turn({ x, y }: { x: number; y: number }, time: number) {
     if (time < until) {
       if (Math.abs(x) > least) until = Math.max(until, time + more)
       return
@@ -23,7 +28,7 @@ export function createWheel(step: (by: 1 | -1) => void) {
     turned += x
     if (Math.abs(turned) <= enough) return
     step(turned > 0 ? 1 : -1)
-    turned = 0
-    until = time + pause
+    rest(time)
   }
+  return { turn, rest }
 }
