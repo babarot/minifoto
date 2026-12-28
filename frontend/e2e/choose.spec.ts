@@ -1,4 +1,4 @@
-import { change, comeBack } from './change'
+import { add, comeBack } from './change'
 import { expect } from './fixture'
 import { named } from './named'
 import { Fingers, open, photoAt, scrollTo, test } from './pinch'
@@ -151,13 +151,6 @@ test('the keys take the list along, below what is covered', async ({ grid }) => 
 /** How many photos the list has, once it has been read again. */
 const count = (page: Page) => page.evaluate(() => window.store.photos.view('library').state().list?.count)
 
-/** Has the server answer with two more photos in the list, which have a picture of their own. */
-async function add(page: Page) {
-  const picture = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
-  await page.route(/\/ffffffff-/, (route) => route.fulfill({ contentType: 'image/gif', body: picture }))
-  await change(page, 2)
-}
-
 test('the photo with the focus keeps it while the list is far away', async ({ grid }) => {
   await open(grid, { columns: 3 })
   const names = await grid.evaluate(() => [...window.place.querySelectorAll('button')].slice(0, 6).map((e) => e.ariaLabel))
@@ -173,7 +166,7 @@ test('the photo with the focus keeps it when there are others before it', async 
   await open(grid, { columns: 3 })
   await grid.evaluate(() => window.place.querySelectorAll('button')[4]?.focus({ preventScroll: true }))
   const name = await focused(grid)
-  await add(grid)
+  await add(grid, 2)
   await comeBack(grid)
   await expect.poll(() => count(grid)).toBe(422)
   expect(await focused(grid)).toBe(name)
@@ -183,7 +176,7 @@ test('the photo with the focus keeps it when there are others before it', async 
 })
 
 test('when the photo with the focus is gone, the list has it', async ({ grid }) => {
-  await add(grid)
+  await add(grid, 2)
   await open(grid, { columns: 3 })
   await grid.evaluate(() => {
     window.place.tabIndex = 0

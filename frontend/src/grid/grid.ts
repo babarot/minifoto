@@ -58,6 +58,25 @@ export type GridOptions = Pick<Options, 'shape' | 'dates' | 'bottom'> & {
 export type Grid = {
   /** Lays the photos out in another way. What is being read stays where it is. */
   set(options: Partial<GridOptions>): void
+  // The numbers of photos are those of the list the grid was told of last. Whoever
+  // watches the view as well does so after the grid is made, and is told after it
+
+  /**
+   * Whether something lies over all of the list. As long as it does, the list
+   * reads no pictures and does not say what is in sight, so that whatever is
+   * over it comes first, and it takes no pinches.
+   */
+  cover(isCovered: boolean): void
+  /** Scrolls until a photo is in sight, and not at all when it is. */
+  bring(index: number): void
+  /** Where a photo is on the screen, or would be if it went on that far. */
+  spotOf(index: number): Rect | undefined
+  /** The picture of a photo, if it is in the page and has come. */
+  pictureOf(index: number): HTMLImageElement | undefined
+  /** Leaves the place of one photo empty, for when it is shown somewhere else. Undefined puts it back. */
+  lift(index: number | undefined): void
+  /** Gives a photo the focus, and brings it into sight. Without such a photo the list has it. */
+  focus(index: number): void
   /** Takes everything out of the element, and stops all that goes on. */
   close(): void
 }
@@ -122,6 +141,10 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   /** The photo that last had the focus, and the one the Tab key stops at. */
   let chosen: number | undefined
   let tabbed: PhotoCell | undefined
+  let isCovered = false
+  /** The photo whose place is left empty, and what is hidden for it. */
+  let lifted: number | undefined
+  let hidden: PhotoCell | undefined
   /** Whether the finger that is down has stopped a scroll. */
   let hasStopped = false
 
@@ -197,6 +220,7 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
       hadFocus = focused() !== undefined
       renumber(change)
       if (chosen !== undefined) chosen = change.place(chosen)
+      if (lifted !== undefined) lifted = change.place(lifted)
     }
     list = now
     l = after
@@ -311,7 +335,7 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     document,
     {
       begin({ x, y, byTouch }) {
-        if (!l || !options.choose || isHidden()) return false
+        if (!l || !options.choose || isCovered || isHidden()) return false
         const { left, top } = place.getBoundingClientRect()
         const { height, covered } = viewNow()
         // From above the list, such as from a title, it is the first photo in sight
@@ -322,7 +346,7 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
       },
       move(scale) {
         const by = stepOf(scale / scaleAtStep)
-        if (by === 0) return
+        if (by === 0 || isCovered) return
         // Also when there is no such step: to turn back works at once
         scaleAtStep = scale
         turn(by)
@@ -434,7 +458,8 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     }
     putDays(Infinity)
 
-    if (newest >= 0) view.look(newest, oldest)
+    if (newest >= 0 && !isCovered) view.look(newest, oldest)
+    hideLifted()
     readPictures()
     // Not before the queue knows what is wanted now: each lets another start
     for (const url of gone) queue.drop(url)
@@ -466,14 +491,23 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     tabbed = now
   }
 
+  function hideLifted() {
+    const now = lifted === undefined ? undefined : cells.get(lifted)
+    if (now === hidden) return
+    if (hidden) hidden.element.style.visibility = ''
+    if (now) now.element.style.visibility = 'hidden'
+    hidden = now
+  }
+
   /** Scrolls until a photo is between what covers the list above and below, and no further. */
   function bring(index: number) {
-    if (!l || isHidden()) return
+    if (!l || isHidden() || index < 0 || index >= l.count) return
     const { y, height } = boxOf(l, index)
     const [top, bottom] = [y - options.covered, y + height + options.bottom - place.clientHeight]
     if (place.scrollTop > top || bottom > top) place.scrollTop = top
     else if (place.scrollTop < bottom) place.scrollTop = bottom
     else return
+    anchor = undefined
     draw()
   }
 
@@ -507,7 +541,11 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
     const isScroll = isPress && hasStopped
     hasStopped = false
     if (isScroll || (isPress && clientY - place.getBoundingClientRect().top < options.covered)) return
-    if (cell.url !== undefined) options.open?.(index)
+    if (cell.url === undefined) return
+    // Safari does not give a button the focus when it is pressed
+    chosen = index
+    stopTab()
+    options.open?.(index)
   }
 
   const isWay = (key: string): key is Way => key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown'
@@ -540,6 +578,7 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   }
 
   function readPictures() {
+    if (isCovered) return
     const missing = (some: PhotoCell[]) => some.flatMap((cell) => (cell.url !== undefined && !cell.hasPicture ? [cell.url] : []))
     if (document.visibilityState === 'visible' && !isHidden()) queue.want(missing(onScreen), missing(offScreen), !isRushing && !isMoving)
   }
@@ -645,6 +684,28 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
       }
       options = { ...options, ...more }
       arrange(undefined, heading)
+    },
+    cover(is) {
+      if (is === isCovered) return
+      isCovered = is
+      if (is) queue.stop()
+      else draw()
+    },
+    bring,
+    spotOf(index) {
+      if (!l || isHidden() || index < 0 || index >= l.count) return undefined
+      const { x, y, width: w, height } = boxOf(l, index)
+      const { left, top } = place.getBoundingClientRect()
+      return { x: left + x, y: top + y - place.scrollTop, width: w, height }
+    },
+    pictureOf: (index) => cells.get(index)?.picture,
+    lift(index) {
+      lifted = index
+      hideLifted()
+    },
+    focus(index) {
+      bring(index)
+      giveFocus(index)
     },
     close() {
       for (const stop of stops) stop()

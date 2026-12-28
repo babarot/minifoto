@@ -95,6 +95,11 @@ export class PhotoCell {
     this.element.setAttribute('aria-label', words.together(name))
   }
 
+  /** Its picture, once that is on the screen. */
+  get picture() {
+    return this.hasPicture ? (this.element.querySelector('img') ?? undefined) : undefined
+  }
+
   /** Gives it the focus. It is not scrolled to. */
   focus() {
     this.element.focus({ preventScroll: true })

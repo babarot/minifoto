@@ -33,6 +33,13 @@ export async function change(page: Page, by: number) {
   })
 }
 
+/** The same with more photos, which have pictures. */
+export async function add(page: Page, count: number) {
+  const picture = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+  await page.route(/\/ffffffff-/, (route) => route.fulfill({ contentType: 'image/gif', body: picture }))
+  await change(page, count)
+}
+
 /** Has the page told that it was hidden and shown again, which reads the list anew. */
 export const comeBack = (page: Page) =>
   page.evaluate(() => {
