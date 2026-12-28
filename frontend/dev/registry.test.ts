@@ -29,10 +29,25 @@ test('a name always tries the same ports, each once', () => {
   expect(portsOf('albums')[0]).not.toBe(ports[0])
 })
 
+/**
+ * A port that is free on every address. A system asked for any port of ::1
+ * gives one that another program may have on 127.0.0.1.
+ */
+async function freePort(): Promise<number> {
+  for (;;) {
+    const server = createServer().listen(0, '::1')
+    await once(server, 'listening')
+    const { port } = server.address() as { port: number }
+    server.close()
+    await once(server, 'close')
+    if (!(await inUse(port))) return port
+  }
+}
+
 test.each(['127.0.0.1', '::1', '0.0.0.0'])('sees a port in use on %s', async (host) => {
-  const server = createServer().listen(0, host)
+  const port = await freePort()
+  const server = createServer().listen(port, host)
   await once(server, 'listening')
-  const { port } = server.address() as { port: number }
   expect(await inUse(port)).toBe(true)
   server.close()
   await once(server, 'close')
