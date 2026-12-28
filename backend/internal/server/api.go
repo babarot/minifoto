@@ -41,8 +41,9 @@ type Status struct {
 // Skeleton is what a view has, without the photos themselves. It is enough
 // to know where every photo goes on the screen.
 type Skeleton struct {
-	// Ready is false as long as the list was never read from Immich. Months
-	// is empty then, which does not mean that there are no photos.
+	// Ready is false until the list was read, from Immich or from the file
+	// that keeps it for the next start. Months is empty until then, which does
+	// not mean that there are no photos.
 	Ready bool `json:"ready"`
 	// Pictures goes into the URL of every picture, before the thumbhash.
 	Pictures string `json:"pictures"`

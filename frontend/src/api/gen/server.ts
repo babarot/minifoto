@@ -56,8 +56,9 @@ export interface Status {
  */
 export interface Skeleton {
   /**
-   * Ready is false as long as the list was never read from Immich. Months
-   * is empty then, which does not mean that there are no photos.
+   * Ready is false until the list was read, from Immich or from the file
+   * that keeps it for the next start. Months is empty until then, which does
+   * not mean that there are no photos.
    */
   ready: boolean;
   /**
