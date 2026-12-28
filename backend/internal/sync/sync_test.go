@@ -491,6 +491,104 @@ func TestNoPhotosBeforeAndAfterAnOutage(t *testing.T) {
 	w.holds("ten minutes later", months{})
 }
 
+// TestNoPhotosWithSomethingInBetween has one look in the middle go another
+// way. The ten minutes begin again, unless there still were no photos.
+func TestNoPhotosWithSomethingInBetween(t *testing.T) {
+	bad := errors.New("made up")
+	noMonths := func(_ []photo.MonthCount, err error) ([]photo.MonthCount, error) { return nil, err }
+	for name, tt := range map[string]struct {
+		between func(*world)
+		again   bool
+	}{
+		"the months cannot be listed": {func(w *world) {
+			w.immich.months = func([]photo.MonthCount, error) ([]photo.MonthCount, error) { return nil, bad }
+		}, true},
+		"a month cannot be read": {func(w *world) {
+			w.immich.months = nil
+			w.immich.month = func(_ context.Context, m photo.Month) error {
+				if m == march {
+					return bad
+				}
+				return nil
+			}
+		}, true},
+		"Immich stops half way": {func(w *world) {
+			w.immich.months = nil
+			w.immich.month = func(_ context.Context, m photo.Month) error {
+				if m == march {
+					w.fake.Stop()
+				}
+				return nil
+			}
+		}, true},
+		"the search fails": {func(w *world) {
+			w.immich.changes = func([]photo.Change, error) ([]photo.Change, error) { return nil, bad }
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := start(t, few()...)
+			w.run()
+			// So that every look reads everything
+			w.clock.pass(24 * time.Hour)
+			all := w.there()
+			w.immich.months = noMonths
+			for range 5 {
+				w.minute()
+			}
+			tt.between(w)
+			w.next(time.Minute)
+			w.immich.months, w.immich.month, w.immich.changes = noMonths, nil, nil
+			w.fake.Resume()
+			left := 4
+			if tt.again {
+				left = 10
+			}
+			for range left {
+				w.minute()
+				w.holds("before ten minutes", all)
+			}
+			w.minute()
+			w.holds("after ten minutes", months{})
+		})
+	}
+}
+
+// TestNoPhotosAndManyChanges has too many changes to read them at once, so
+// that for a while no month is read.
+func TestNoPhotosAndManyChanges(t *testing.T) {
+	noMonths := func(_ []photo.MonthCount, err error) ([]photo.MonthCount, error) { return nil, err }
+	for name, back := range map[string]bool{"photos in between": true, "none all the time": false} {
+		t.Run(name, func(t *testing.T) {
+			w := start(t, many(5100)...)
+			w.run()
+			all := w.library.Photos()
+			w.immich.months = noMonths
+			w.minute()
+			for i := range 5001 {
+				w.fake.Change(id(i+1), func(p *immichtest.Photo) { p.Favorite = !p.Favorite })
+			}
+			if back {
+				w.immich.months = nil
+			}
+			for range 8 {
+				w.minute()
+			}
+			w.immich.months = noMonths
+			w.minute()
+			w.holds("the ninth minute after the first", all)
+			w.minute()
+			if back {
+				w.holds("the second minute in a row", all)
+				w.immich.months = nil
+				w.minute()
+				w.same("when they are back")
+			} else {
+				w.holds("after ten minutes", months{})
+			}
+		})
+	}
+}
+
 // TestTheFirstSearch comes only after everything was read: what changed
 // before would be missed.
 func TestTheFirstSearch(t *testing.T) {

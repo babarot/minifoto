@@ -240,6 +240,11 @@ func (s *Syncer) look(ctx context.Context) error {
 	age := begun.Sub(s.wholeAt)
 	whole := s.wholeAt.IsZero() || age >= s.o.Whole || s.tooMany && age >= betweenTooMany
 	if s.tooMany && !whole {
+		// No month is read, so wouldEmpty is not asked. Those that Immich
+		// lists are taken to have photos
+		if len(counts) > 0 {
+			s.emptyAt = time.Time{}
+		}
 		return searchFailed
 	}
 	before, _ := s.content()
