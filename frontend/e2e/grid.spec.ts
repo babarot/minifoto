@@ -317,6 +317,34 @@ test('the photo being read stays where it is when the width changes', async ({ g
   expect(await topOf(grid)).toBe(3000)
 })
 
+test('what is read stays as far below the header when that is of another height', async ({ grid }) => {
+  await open(grid)
+  const cover = (covered: number) => grid.evaluate((height) => window.grid.set({ covered: height }), covered)
+  await cover(50)
+  for (const top of [1000, 1_000_000]) {
+    await scrollTo(grid, top)
+    const before = await topOf(grid)
+    const [first] = (await settled(grid)).filter((p) => p.y >= 50)
+    const below = async (covered: number) => ((await seen(grid)).find((p) => p.name === first?.name)?.y ?? Infinity) - covered
+    const far = await below(50)
+    await cover(110)
+    expect(await below(110)).toBe(far)
+    // Hidden, it is told only of the sum
+    await show(grid, 'none')
+    await cover(80)
+    await cover(70)
+    await show(grid, 'block')
+    expect(await below(70)).toBe(far)
+    await cover(50)
+    expect(await topOf(grid)).toBe(before)
+  }
+  // At the top it stays at the top
+  await scrollTo(grid, 0)
+  await cover(110)
+  expect(await topOf(grid)).toBe(0)
+  expect(onScreen(await seen(grid))[0]?.y).toBe(110)
+})
+
 test('a grid that was hidden is where it was', async ({ grid }) => {
   await open(grid)
   await scrollTo(grid, 3000)

@@ -537,6 +537,12 @@ export function createGrid(place: HTMLElement, view: PhotoView, first: GridOptio
   return {
     set(more) {
       const heading = more.dates === 'split' && options.dates !== 'split' ? 'show' : undefined
+      // What is read is what is below the header, and goes down and up with it
+      const by = (more.covered ?? options.covered) - options.covered
+      if (l && by !== 0) {
+        anchor ??= holdTop(l, isHidden() ? seen : viewNow())
+        if (anchor) anchor = { ...anchor, y: anchor.y + by }
+      }
       options = { ...options, ...more }
       arrange(undefined, heading)
     },

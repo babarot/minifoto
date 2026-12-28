@@ -1,5 +1,7 @@
 import { expect, test } from './fixture'
-import { below, isWide, open, ready, region, scrollBy, scrollToRow } from './library'
+import { below, isWide, lying, open, ready, region, resize, rest, scrollBy, scrollTo, scrollToRow, seen, turn, upright } from './library'
+import { named } from './named'
+import { send } from './pinch'
 
 for (const [how, back] of [
   ['the tab', (page, words) => page.getByRole('link', { name: words.library }).click()],
@@ -63,3 +65,62 @@ test('the tab of the library goes to the top when that is open already', async (
   await page.keyboard.press('Enter')
   await expect.poll(() => region(page).evaluate((e) => e.scrollTop)).toBe(0)
 })
+
+for (const [what, one, other] of [
+  ['a window made narrow', { width: 1000, height: 800 }, { width: 880, height: 800 }],
+  ['a phone that is turned', upright, lying],
+] as const) {
+  test.describe(what, () => {
+    test.skip(({ browserName, isMobile }) => what === 'a phone that is turned' && (browserName !== 'chromium' || !isMobile), 'only Chromium can be told of the edges')
+
+    for (const [from, to] of [
+      [one, other],
+      [other, one],
+    ] as const) {
+      test(`what is read stays right below the header, from ${from.width} px to ${to.width}`, async ({ page, words }) => {
+        await resize(page, from)
+        await open(page)
+        const name = await scrollToRow(page, 3000)
+        const top = await region(page).evaluate((e) => e.scrollTop)
+        await turn(page, to)
+        await expect.poll(() => below(page, name)).toBe(0)
+        await turn(page, from)
+        await expect.poll(() => below(page, name)).toBe(0)
+        expect(await region(page).evaluate((e) => e.scrollTop)).toBe(top)
+
+        // Also when it happens while another page is open
+        await page.getByRole('link', { name: words.collections }).click()
+        await expect(region(page)).toHaveCount(0)
+        await resize(page, to)
+        await page.getByRole('link', { name: words.library }).click()
+        await ready(page)
+        await expect.poll(() => below(page, name)).toBe(0)
+      })
+    }
+
+    test('after a pinch, and at the ends of the list, it is there again', async ({ page }) => {
+      await resize(page, one)
+      await open(page)
+      const topOf = () => region(page).evaluate((e) => e.scrollTop)
+      await turn(page, other)
+      expect(await topOf()).toBe(0)
+      const first = await seen(page)
+      expect(first.top).toBe(first.bottom)
+      await turn(page, one)
+
+      await scrollToRow(page, 3000)
+      await send(page, '[role=region] [role=img]', 'wheel', { ctrlKey: true, deltaY: 30, deltaMode: 0, clientX: 200, clientY: 300 })
+      await rest(page)
+      for (const top of [undefined, 1_000_000]) {
+        if (top !== undefined) await scrollTo(page, top)
+        await named(region(page))
+        const [before, at] = [await topOf(), await seen(page)]
+        await turn(page, other)
+        await turn(page, one)
+        expect(await topOf()).toBe(before)
+        await named(region(page))
+        expect(await seen(page)).toEqual(at)
+      }
+    })
+  })
+}

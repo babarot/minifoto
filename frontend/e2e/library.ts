@@ -78,3 +78,31 @@ export const below = (page: Page, name: string) =>
     const photo = [...document.querySelectorAll('[role=region] [role=img]')].find((e) => e.getAttribute('aria-label') === label)
     return photo && photo.getBoundingClientRect().top - bottom
   }, name)
+
+/** A phone that is opened from its home screen: there is a strip behind the clock, and a bar at the bottom. */
+export const upright = { width: 390, height: 844, top: 59, bottom: 34 }
+/** The same one turned on its side. */
+export const lying = { width: 844, height: 390, top: 0, bottom: 21 }
+
+type Screen = { width: number; height: number; top?: number; bottom?: number }
+
+/** Gives the page a screen of another size. Only Chromium can be told what the edges of it take. */
+export async function resize(page: Page, { width, height, top, bottom = 0 }: Screen) {
+  if (top !== undefined) {
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom } })
+  }
+  await page.setViewportSize({ width, height })
+}
+
+/** The same while the photos are there. It waits until they and the header are laid out for it. */
+export async function turn(page: Page, screen: Screen) {
+  await resize(page, screen)
+  const header = (screen.width < 900 ? 72 : 52) + (screen.top ?? 0)
+  // The edges come before the size, and may be laid out by themselves
+  await expect.poll(() => region(page).evaluate((e) => [innerWidth, innerHeight, e.style.scrollPaddingTop])).toEqual([screen.width, screen.height, `${header}px`])
+  await page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+  })
+  await rest(page)
+}

@@ -23,8 +23,10 @@ const at = (index: number) => ({ scrollTop: boxOf(l, index).y - 72, height: 600,
 
 test('a place is found again in the same list', () => {
   const place = placeIn(l, at(45))
-  expect(place).toEqual({ month: '2041-05', version: '2041-05', at: 15, within: 0, y: 72 })
-  expect(place && findPlace(listOf(...months), place)).toEqual({ index: 45, within: 0, y: 72 })
+  expect(place).toEqual({ month: '2041-05', version: '2041-05', at: 15, within: 0, y: 0 })
+  expect(place && findPlace(listOf(...months), place, 72)).toEqual({ index: 45, within: 0, y: 72 })
+  // The header is of another height by now
+  expect(place && findPlace(listOf(...months), place, 52)).toEqual({ index: 45, within: 0, y: 52 })
 })
 
 test('at the top there is none, so that it is the top again', () => {
@@ -35,7 +37,7 @@ test('at the top there is none, so that it is the top again', () => {
 test('with other photos before it, it is still the same one', () => {
   const place = placeIn(l, at(45))
   const list = listOf(month('2041-07', 7), ...months)
-  expect(place && findPlace(list, place)?.index).toBe(52)
+  expect(place && findPlace(list, place, 72)?.index).toBe(52)
 })
 
 test('without the photo it is one near to it', () => {
@@ -44,10 +46,10 @@ test('without the photo it is one near to it', () => {
   const [june, , march] = months
   if (!june || !march) throw new Error('no months')
   // The month is another one, and may be shorter
-  expect(findPlace(listOf(june, month('2041-05', 60, 'x'), march), place)?.index).toBe(45)
-  expect(findPlace(listOf(june, month('2041-05', 4, 'x'), march), place)?.index).toBe(33)
+  expect(findPlace(listOf(june, month('2041-05', 60, 'x'), march), place, 72)?.index).toBe(45)
+  expect(findPlace(listOf(june, month('2041-05', 4, 'x'), march), place, 72)?.index).toBe(33)
   // The month is gone: the first photo before it in time, or the last there is
-  expect(findPlace(listOf(june, march), place)?.index).toBe(30)
-  expect(findPlace(listOf(june), place)?.index).toBe(29)
-  expect(findPlace(listOf(), place)).toBeUndefined()
+  expect(findPlace(listOf(june, march), place, 72)?.index).toBe(30)
+  expect(findPlace(listOf(june), place, 72)?.index).toBe(29)
+  expect(findPlace(listOf(), place, 72)).toBeUndefined()
 })

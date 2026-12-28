@@ -10,7 +10,7 @@ export type Place = {
   at: number
   /** Which part of the photo, from 0 at its upper edge to 1 at the lower one. */
   within: number
-  /** How far below the top of the screen that part is. */
+  /** How far below the header that part is. The header may be of another height by then. */
   y: number
 }
 

@@ -66,7 +66,7 @@ export function PhotoGrid({ of, title }: { of: ViewKey; title: string }) {
       choose: keepColumns,
       start: (found) => {
         const kept = placeOfList(of)
-        return kept && findPlace(found, kept)
+        return kept && findPlace(found, kept, covered)
       },
     })
     const sizes = new ResizeObserver(() => {
