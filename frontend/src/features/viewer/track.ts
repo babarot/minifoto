@@ -26,6 +26,8 @@ const ready = 2
 const lineHeight = 16
 /** How long the browser may take to go back, in milliseconds. */
 const patience = 1000
+/** How long after a press on the list another one may be the second of the two, in milliseconds. */
+const twice = 500
 
 export type Parts = {
   dialog: HTMLDialogElement
@@ -96,6 +98,9 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   /** Whether the photo is pulled out of its place, or on its way back there, with the list behind it. */
   let isPulled = false
   let isBare = false
+  /** When it was opened, and whether the finger that is down is the second one of two that opened it. */
+  let openedAt = -Infinity
+  let isSecond = false
   /** Lets go of the finger that moves something. */
   let letGo: (() => void) | undefined
   /** Those who are told what is shown, and what they were told of last. */
@@ -370,6 +375,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     photo = photoAt(view, index)
     if (!photo) return
     phase = 'opening'
+    openedAt = clock.now()
     place = { index, isGone: false }
     const spot = below.spotOf(index)
     show()
@@ -616,6 +622,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     watchPinches(dialog, { begin: () => true, move: () => {}, hold: () => {}, end: () => {} }, clock),
     watchHand(ground, {
       touch() {
+        isSecond = clock.now() - openedAt < twice
         if (phase === 'opening') opened()
         if (phase !== 'open') return
         if (isPulled) putBack()
@@ -625,7 +632,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
       tap() {
         if (phase !== 'open') return
         // A press on the row while it moves only stops it
-        if (offset === 0) setBare(!isBare)
+        if (offset === 0 && !isSecond) setBare(!isBare)
         settle()
       },
       nothing: () => phase === 'open' && settle(),

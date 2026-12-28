@@ -96,6 +96,8 @@ test('a photo that is pressed twice is open once', async ({ page, words }) => {
   await fromCollection(page, words)
   await region(page).getByRole('button').nth(2).dblclick()
   await isOpen(page)
+  // The second one does nothing to it
+  await expect(viewer(page)).not.toHaveAttribute('data-bare')
   await page.keyboard.press('Escape')
   await isAtList(page, words)
 })

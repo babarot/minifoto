@@ -81,6 +81,8 @@ test('pressed, it is by itself on black until it is pressed again', async ({ pag
   const photos = await openList(page)
   await openPhoto(page, 4)
   const press = async () => {
+    // A press right after it was opened is the second one of two. Longer than that does no harm
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 500)))
     const [x, y] = centerOf(page)
     await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
   }
