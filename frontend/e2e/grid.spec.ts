@@ -89,31 +89,36 @@ async function settled(page: Page) {
 /** Scrolls, and waits until the grid has drawn it: what is near is in the page before that. */
 const scrollTo = (page: Page, top: number) =>
   page.evaluate(async (y) => {
-    window.place.scrollTop = y
-    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+    const { place } = window
+    const before = place.scrollTop
+    const told = new Promise((done) => place.addEventListener('scroll', done, { once: true }))
+    place.scrollTop = y
+    if (place.scrollTop !== before) await told
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
   }, top)
 
+/** Stops the clock of the page, which has to be Playwright's, once all that was put off is done. */
+async function stopClock(page: Page) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+}
+
 /**
- * Scrolls on by so many frames, and tells the longest time between two. A
- * busy machine can leave one so long that the grid is right to think that
- * the scroll is over, and such a try says nothing.
+ * Scrolls on by so many frames, with the clock stopped. Each frame is 16 ms
+ * for the page, however long the machine takes, so the scroll is as fast
+ * everywhere.
  */
-const rushBy = (page: Page, frames: number, step: number) =>
-  page.evaluate(
-    async ([count, by]) => {
-      let last = performance.now()
-      let longest = 0
-      for (let i = 0; i < count; i++) {
-        window.place.scrollTop += by
-        await new Promise(requestAnimationFrame)
-        longest = Math.max(longest, performance.now() - last)
-        last = performance.now()
-      }
-      return longest
-    },
-    [frames, step] as const,
-  )
-const tooLong = 70
+async function scrollOn(page: Page, frames: number, step: number) {
+  for (let i = 0; i < frames; i++) {
+    await page.evaluate(async (by) => {
+      const { place } = window
+      const told = new Promise((done) => place.addEventListener('scroll', done, { once: true }))
+      place.scrollTop += by
+      await told
+    }, step)
+    await page.clock.runFor(16)
+  }
+}
+
 const topOf = (page: Page) => page.evaluate(() => window.place.scrollTop)
 
 /** Lets time go by in the page: what it had put off until then is done, however busy the machine is. */
@@ -152,6 +157,7 @@ test('photos have their places before anything else is known, and keep them', as
 })
 
 test('the color is first, then the blur once it rests, and the picture over it', async ({ grid }) => {
+  await grid.clock.install()
   const held: Route[] = []
   let hold = true
   await grid.route('**/api/photo/**', (route) => (hold ? void held.push(route) : route.continue()))
@@ -160,25 +166,23 @@ test('the color is first, then the blur once it rests, and the picture over it',
   const blurred = onScreen(await seen(grid))
   expect(blurred.every((p) => p.color.startsWith('rgb') && !p.picture)).toBe(true)
   // Colored in the frame it comes into the page, and not blurred in the middle of a scroll
-  await expect(async () => {
-    const [colored, blurs, longest] = await grid.evaluate(async () => {
-      const frame = () => new Promise(requestAnimationFrame)
-      const old = new Set(window.place.querySelectorAll('[role=img]'))
-      let last = performance.now()
-      let long = 0
-      for (let i = 0; i < 6; i++) {
-        if (i < 5) window.place.scrollTop += 300
-        await frame()
-        long = Math.max(long, performance.now() - last)
-        last = performance.now()
-      }
-      const all = [...window.place.querySelectorAll<HTMLElement>('[role=img]')].filter((e) => !old.has(e))
-      return [all.length > 0 && all.every((e) => e.style.backgroundColor), all.filter((e) => e.querySelector('canvas')).length, long]
-    })
-    expect(longest).toBeLessThan(tooLong)
-    expect(colored).toBe(true)
-    expect(blurs).toBe(0)
-  }).toPass()
+  await stopClock(grid)
+  await grid.evaluate(() => {
+    for (const e of window.place.querySelectorAll('[role=img]')) e.setAttribute('data-old', '')
+  })
+  await scrollOn(grid, 5, 300)
+  const fresh = () =>
+    grid.evaluate(() =>
+      [...window.place.querySelectorAll<HTMLElement>('[role=img]:not([data-old])')].map((e) => ({
+        color: e.style.backgroundColor,
+        blur: e.querySelector('canvas') !== null,
+      })),
+    )
+  const during = await fresh()
+  expect(during.length).toBeGreaterThan(0)
+  expect(during.filter((p) => p.color === '' || p.blur)).toEqual([])
+  await grid.clock.resume()
+  await expect.poll(async () => (await fresh()).every((p) => p.blur)).toBe(true)
   hold = false
   for (const route of held) await route.continue().catch(() => {})
   await settled(grid)
@@ -215,7 +219,8 @@ test('pictures that do not come hold few connections, and are asked for again', 
   await grid.evaluate(() => void (window.count.silent = false))
   await expect(async () => {
     await grid.clock.fastForward(5000)
-    expect(onScreen(await seen(grid)).filter((p) => !p.picture)).toEqual([])
+    // A slow server has to have the time to answer
+    await expect.poll(async () => onScreen(await seen(grid)).filter((p) => !p.picture), { timeout: 1000 }).toEqual([])
   }).toPass()
 })
 
@@ -240,6 +245,7 @@ test('what is no picture is taken away again', async ({ grid }) => {
 })
 
 test('pictures of photos that rush by are not read, and those left behind are given up', async ({ grid }) => {
+  await grid.clock.install()
   await open(grid)
   await settled(grid)
   // All of the months, so that a month that comes in is not what starts a picture
@@ -251,16 +257,17 @@ test('pictures of photos that rush by are not read, and those left behind are gi
   const asked = countPictures(grid)
   const failed: string[] = []
   grid.on('requestfailed', (r) => failed.push(r.url()))
-  await expect(async () => {
-    await scrollTo(grid, 0)
-    await pass(grid, 150)
-    asked.length = 0
-    expect(await rushBy(grid, 20, 400)).toBeLessThan(tooLong)
-    expect(asked.length).toBeLessThanOrEqual(4)
-  }).toPass()
-  await expect.poll(() => asked.length).toBeGreaterThanOrEqual(4)
-  const there = asked.slice(-4)
-  expect(await topOf(grid)).toBeGreaterThan(4000)
+  await stopClock(grid)
+  await scrollOn(grid, 20, 400)
+  // Those of the first frame, before it was known to be fast. They are given up
+  expect(asked.length).toBeLessThanOrEqual(4)
+  await expect.poll(() => asked.every((url) => failed.includes(url))).toBe(true)
+  const passed = asked.length
+
+  // Where it stops they are read, and given up when it goes on
+  await grid.clock.resume()
+  await expect.poll(() => asked.length).toBeGreaterThanOrEqual(passed + 4)
+  const there = asked.slice(passed)
   await scrollTo(grid, 0)
   await expect.poll(() => there.every((url) => failed.includes(url))).toBe(true)
 })

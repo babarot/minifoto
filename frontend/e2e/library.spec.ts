@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test'
 import { expect, leaveOut, test } from './fixture'
 
-/** Lets the time of the page go by until something holds, instead of waiting for what is tried again. */
+/**
+ * Lets the time of the page go by until something holds, instead of waiting
+ * for what is tried again. In between, a slow server has to have the time to
+ * answer: each time brings the end of what is asked nearer.
+ */
 const inTime = (page: Page, holds: () => Promise<void>) =>
   expect(async () => {
     await page.clock.fastForward(5000)
@@ -58,7 +62,7 @@ test('a list that is still to be read says so, and then has its photos', async (
   await expect(page.getByRole('status')).toHaveText(words.loadingPhotos)
   await expect(page.getByRole('status')).toBeVisible()
   ready = true
-  await inTime(page, () => expect(region(page, words.photoCount(420))).toBeVisible({ timeout: 200 }))
+  await inTime(page, () => expect(region(page, words.photoCount(420))).toBeVisible({ timeout: 1000 }))
   await expect(page.getByRole('status')).toBeEmpty()
 })
 
@@ -69,13 +73,13 @@ test('a list that cannot be read says so, without photos and over them', async (
   await page.route('**/api/view/library/*', (route) => (broken ? route.abort() : route.continue()))
   await page.goto('./')
   const status = page.getByRole('status')
-  await inTime(page, () => expect(status).toHaveText(words.cannotLoadPhotos, { timeout: 200 }))
+  await inTime(page, () => expect(status).toHaveText(words.cannotLoadPhotos, { timeout: 1000 }))
   await expect(status).toBeInViewport({ ratio: 1 })
   broken = 'months'
-  await inTime(page, () => expect(region(page, words.photoCount(420))).toBeVisible({ timeout: 200 }))
-  await inTime(page, () => expect(status).toHaveText(words.cannotLoadPhotos, { timeout: 200 }))
+  await inTime(page, () => expect(region(page, words.photoCount(420))).toBeVisible({ timeout: 1000 }))
+  await inTime(page, () => expect(status).toHaveText(words.cannotLoadPhotos, { timeout: 1000 }))
   await expect(status).toBeInViewport({ ratio: 1 })
   broken = undefined
-  await inTime(page, () => expect(status).toBeEmpty({ timeout: 200 }))
+  await inTime(page, () => expect(status).toBeEmpty({ timeout: 1000 }))
   leaveOut(problems, 'console: Failed to load resource: net::ERR_FAILED')
 })
