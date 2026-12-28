@@ -35,7 +35,9 @@ const size = { width: 360, height: 600 }
 async function open(page: Page) {
   await page.evaluate(({ width, height }) => {
     const place = document.createElement('div')
-    place.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;background:#fff`
+    // Without a scrollbar: one that takes room would lay the photos out in
+    // another way, and there is one only on some machines
+    place.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;background:#fff;scrollbar-width:none`
     document.body.append(place)
     window.place = place
     window.grid = window.drawing.createGrid(place, window.store.photos.view('library'), {
