@@ -1,4 +1,5 @@
-import { expect } from './fixture'
+import { change, comeBack } from './change'
+import { expect, leaveOut } from './fixture'
 import { Fingers, isAt, moving, open, photoAt, scrollTo, send, spots, test, told, topOf, wheel, type Spot } from './pinch'
 
 const middle = [170, 300] as const
@@ -323,6 +324,33 @@ test('columns that are set from outside move the photos as well, also while the 
   expect(await moving(grid)).toBeGreaterThan(0)
   await holdAt(grid, 0.999_999)
   expect(await isAt(grid, photo, 300)).toBe(true)
+})
+
+test('the list changes in the middle of a pinch, and the photo between the fingers stays there', async ({ grid, problems }) => {
+  await open(grid, { columns: 3, top: 500, time: '1000s' })
+  const photo = await photoAt(grid, ...middle)
+  expect(photo).toBeTruthy()
+  await send(grid, '[role=img]', 'touchstart', touches(50))
+  await send(grid, '[role=img]', 'touchmove', touches(70))
+  expect(await moving(grid)).toBeGreaterThan(0)
+  await change(grid, 3)
+  await comeBack(grid)
+  await expect.poll(() => grid.evaluate(() => window.store.photos.view('library').state().list?.count)).toBe(423)
+  // No photo is on its way any more: the numbers they went by are others now
+  expect(await moving(grid)).toBe(0)
+  expect(await isAt(grid, photo, 300)).toBe(true)
+  // The same pinch goes on from there
+  for (const [far, columns] of [
+    [95, 1],
+    [70, 2],
+    [50, 3],
+  ] as const) {
+    await send(grid, '[role=img]', 'touchmove', touches(far))
+    await holdAt(grid, 0.999_999)
+    expect((await told(grid)).wanted).toBe(columns)
+    expect(await isAt(grid, photo, 300)).toBe(true)
+  }
+  leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
 })
 
 test('nothing moves for those who want it still', async ({ grid }) => {
