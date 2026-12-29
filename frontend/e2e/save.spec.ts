@@ -16,14 +16,15 @@ const nameOf = async (page: Page) => {
 }
 
 /**
- * Has the links that are pressed noted, as the page would do to save. What the
- * browser asks for then is not told to a test, and may come much later.
+ * Has the links that are pressed noted, as the page would do to save, and
+ * whether the page stays when what comes is no file. What the browser asks for
+ * then is not told to a test, and may come much later.
  */
 const noteLinks = (page: Page) =>
   page.evaluate(() => {
     const press = HTMLAnchorElement.prototype.click
     HTMLAnchorElement.prototype.click = function () {
-      document.documentElement.dataset['pressed'] = this.pathname
+      document.documentElement.dataset['pressed'] = this.hasAttribute('download') ? this.pathname : 'to leave the page'
       press.call(this)
     }
   })
@@ -44,9 +45,11 @@ for (const what of ['photo', 'video'] as const) {
     }
     const [url, name] = [page.url(), await nameOf(page)]
     expect(name).toMatch(/^made-up-\d+\.\w+$/)
+    await noteLinks(page)
     const saved = page.waitForEvent('download')
     await save(page, words).click()
     const download = await saved
+    await expect(page.locator('html')).toHaveAttribute('data-pressed', files)
     expect(download.suggestedFilename()).toBe(name)
     expect(await download.failure()).toBeNull()
     expect(page.url()).toBe(url)

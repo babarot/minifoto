@@ -345,6 +345,74 @@ test('what comes and goes is above the strip, which stays where it is', async ({
   leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
 })
 
+test('on a screen that is too low for the strip, what comes and goes moves nothing either', async ({ page, words, problems }) => {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
+  await page.setViewportSize({ width: Math.max(width, height), height: 390 })
+  await openVideo(page, words)
+  await expect(strip(page)).toBeHidden()
+  const save = viewer(page).getByRole('button', { name: words.save, exact: true })
+  const [slider, failure] = [viewer(page).getByRole('slider'), viewer(page).getByRole('alert')]
+  const place = async (at: typeof save) => (await at.boundingBox()) ?? { x: NaN, y: NaN, width: NaN, height: NaN }
+  const before = await place(save)
+  await page.route(/\/download$/, (route) => route.fulfill({ status: 404, json: { code: 'no_picture' } }))
+  await save.click()
+  for (const one of [slider, failure]) await expect(one).toBeInViewport({ ratio: 1 })
+  expect(await place(save)).toEqual(before)
+  const [bar, said] = [await place(slider), await place(failure)]
+  expect(bar.y + bar.height).toBeLessThanOrEqual(said.y)
+  expect(said.y + said.height).toBeLessThanOrEqual(before.y)
+  leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
+})
+
+test('its pictures come after the large one of the photo', async ({ page }) => {
+  await openList(page)
+  await openPhoto(page, 4)
+  const url = page.url()
+  const own = url.split('/').at(-1)
+  // What this page still reads is none of the next one
+  await page.goto('about:blank')
+  const asked: string[] = []
+  await page.route(/\/(thumb|preview)\?/, async (route) => {
+    const [, id, size = ''] = /\/photo\/([^/]+)\/(\w+)\?/.exec(route.request().url()) ?? []
+    // Slow, so that those that do not wait for it come before it
+    if (id === own && size === 'preview') await new Promise((done) => setTimeout(done, 600))
+    asked.push(id === own && size === 'preview' ? 'its own' : size)
+    await route.continue()
+  })
+  // By its URL, as the strip takes from the list what is there
+  await page.goto(url)
+  await expect.poll(async () => (await smalls(page)).filter((one) => one.isDrawn).length).toBeGreaterThan(7)
+  // Before it only the small ones of the photo and of the two on each side
+  const first = asked.slice(0, asked.indexOf('its own'))
+  expect(asked).toContain('its own')
+  expect(first.length).toBeLessThanOrEqual(5)
+  expect(new Set(first)).toEqual(new Set(['thumb']))
+})
+
+test('while no photo is open no picture is read for one, also when the list changes', async ({ page }) => {
+  await openList(page)
+  await openPhoto(page, 4)
+  await expect.poll(async () => (await middle(page)).long).toBe(large)
+  await page.keyboard.press('Escape')
+  await isClosed(page)
+  // The list may still have been reading when the photo was opened. What it has not read by then it asks for twice
+  await expect.poll(() => region(page).evaluate((e) => [...e.querySelectorAll('button')].filter((photo) => !photo.querySelector('img')).length)).toBe(0)
+  await page.evaluate(() => fetch('api/status'))
+  const asked: string[] = []
+  page.on('request', (request) => {
+    if (/\/(thumb|preview)\?/.test(request.url())) asked.push(request.url())
+  })
+  await add(page, 2)
+  await comeBack(page)
+  // The two that came
+  await expect.poll(() => new Set(asked.filter((url) => url.includes('/ffffffff-'))).size).toBe(2)
+  // Whatever is asked for is asked for by now
+  await page.evaluate(() => fetch('api/status'))
+  expect(asked.filter((url) => url.includes('/preview?'))).toEqual([])
+  // The list reads each of its own once
+  expect(new Set(asked).size).toBe(asked.length)
+})
+
 test('the wheel over the strip goes on by one photo, as it does over the photo', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone has no wheel')
   const photos = await openList(page)
