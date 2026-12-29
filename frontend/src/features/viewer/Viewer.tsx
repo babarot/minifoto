@@ -6,7 +6,7 @@ import { formats, words } from '@/messages'
 import { photos } from '@/photos'
 import { Button } from '@/ui/Button'
 import { createAsk } from './ask'
-import { Bar, VideoBar } from './Bar'
+import { Bar, Failure, VideoBar } from './Bar'
 import { clock } from './clock'
 import { keepFocus } from './focus'
 import type { Photo } from './photo'
@@ -52,11 +52,12 @@ export function Viewer({ of, list, below, ref }: Props) {
   const ground = useRef<HTMLDivElement>(null)
   const row = useRef<HTMLDivElement>(null)
   const chrome = useRef<HTMLDivElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
   const track = useRef<Track>(null)
 
   useLayoutEffect(() => {
-    if (!dialog.current || !ground.current || !row.current || !chrome.current || !below.current) return undefined
-    const parts = { dialog: dialog.current, ground: ground.current, row: row.current, chrome: chrome.current }
+    if (!dialog.current || !ground.current || !row.current || !chrome.current || !strip.current || !below.current) return undefined
+    const parts = { dialog: dialog.current, ground: ground.current, row: row.current, chrome: chrome.current, strip: strip.current }
     const made = createTrack(parts, photos.view(of), below.current, urls, clock, (next) => {
       showing.set(next)
       // The next one that is opened may be opened somewhere else
@@ -135,12 +136,16 @@ export function Viewer({ of, list, below, ref }: Props) {
             <div className={styles.next}>
               <Button name={words.next} icon="next" isOff={!hasAfter} onPress={() => track.current?.step(1)} />
             </div>
-            <div className={styles.foot}>
-              {photo?.isVideo && <VideoBar video={video} dialog={dialog} />}
-              <Bar saver={saver} id={id} />
-            </div>
           </>
         )}
+        <div className={styles.foot}>
+          {/* What comes and goes is above the strip, which stays under the finger */}
+          {photo?.isVideo && <VideoBar video={video} dialog={dialog} />}
+          <Failure saver={saver} id={id} />
+          {/* The keys and the buttons beside the photo do all that it does. strip.ts says when it is there */}
+          <div ref={strip} className={styles.strip} aria-hidden="true" hidden />
+          {(photo || hasBefore || hasAfter) && <Bar saver={saver} id={id} />}
+        </div>
       </div>
       <p role="status" className={message ? styles.message : styles.unseen} data-waits={message === 'loading'}>
         {/* The focus stays where it is, so nobody would hear that it is another photo */}

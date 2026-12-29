@@ -21,9 +21,20 @@ export class Slide {
   /** n is its number in the row. */
   constructor(n: number) {
     this.element.className = styles['slide'] ?? ''
-    this.element.style.setProperty('--n', String(n))
+    this.renumber(n)
     this.frame.className = styles['frame'] ?? ''
     this.element.append(this.frame)
+  }
+
+  /** Has it at another place in the row. */
+  renumber(n: number) {
+    this.element.style.setProperty('--n', String(n))
+  }
+
+  /** Takes it out of the page for good. Safari keeps the memory of a canvas for a while, and has an end to all of it. */
+  drop() {
+    this.element.remove()
+    for (const canvas of this.frame.querySelectorAll('canvas')) canvas.width = canvas.height = 0
   }
 
   /** Says which photo it is, or what is known of it by now. small is a picture that is on the screen already. */

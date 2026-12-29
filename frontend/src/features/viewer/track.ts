@@ -14,6 +14,7 @@ import { besideOf, find, photoAt, placeAfter, type Photo, type Place } from './p
 import { createPictures } from './pictures'
 import { nothing, type Showing } from './showing'
 import { Slide } from './slide'
+import { createStrip } from './strip'
 import { isSame, type Address, type Urls } from './url'
 import { createWheel } from './wheel'
 import { createWriter } from './writer'
@@ -49,6 +50,8 @@ export type Parts = {
   row: HTMLElement
   /** The buttons and words over the photo. */
   chrome: HTMLElement
+  /** The small photos, among the buttons. */
+  strip: HTMLElement
 }
 
 /** What it needs of the list below it. */
@@ -84,7 +87,7 @@ export type Track = {
  */
 type Phase = 'closed' | 'waiting' | 'opening' | 'open' | 'closing'
 
-export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoView, below: Below, urls: Urls, clock: Clock, tell: (showing: Showing) => void): Track {
+export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts, view: PhotoView, below: Below, urls: Urls, clock: Clock, tell: (showing: Showing) => void): Track {
   let phase: Phase = 'closed'
   /** The photo of the URL, for as long as it is waited for. */
   let target: Address | undefined
@@ -116,6 +119,8 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
   let isSecond = false
   /** Whether the finger that is down has stopped the photo on its way. */
   let isStopping = false
+  /** Whether a finger was on the strip as well. Nothing comes of the others then, until all are up. */
+  let isSpoiled = false
   /** Whether the photo was by itself before it was pressed, and the number of that press: what is left to do for it may come too late. */
   let wasBare = false
   let press = 0
@@ -140,9 +145,14 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     picture(url, begun, stop.signal).then(
       (found) => {
         if (stop.signal.aborted) return
-        const slide = [...slides.values()].find((one) => one.photo?.thumb === url || one.photo?.preview === url)
-        if (!slide) return end(false)
-        takeBack = slide.show(url, found, (ok) => {
+        const slide = [...slides.values()].find(({ missing }) => missing.thumb === url || missing.preview === url)
+        if (!slide) {
+          takeBack = strip.show(url, found, end)
+          return
+        }
+        // Both may have waited for it
+        const takeBackSmall = strip.wants(url) ? strip.show(url, found, () => {}) : () => {}
+        const takeBackLarge = slide.show(url, found, (ok) => {
           end(ok)
           read()
           if (slide !== current()) return
@@ -150,6 +160,10 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
           if (!sliding) original.dropGone()
           sharpen()
         })
+        takeBack = () => {
+          takeBackSmall()
+          takeBackLarge()
+        }
       },
       () => end(false),
     )
@@ -177,6 +191,39 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     },
   })
 
+  // The strip
+
+  /** Where in the list the middle of it is: between two photos when the one that is looked at is gone. */
+  const middleOf = ({ index, isGone }: Place) => (isGone ? index - 0.5 : index)
+
+  const strip = createStrip(
+    small,
+    dialog,
+    view,
+    below,
+    {
+      take() {
+        if (phase === 'opening') opened()
+        isSecond = clock.now() - openedAt < twice
+        return phase === 'open' && !isBare && !isPulled && !letGo && !closeup.isZoomed() && !closeup.isPinched()
+      },
+      press: jump,
+      changed: () => read(),
+    },
+    clock,
+  )
+
+  /** Has the strip as the list is by now. */
+  function refreshStrip() {
+    strip.refresh(phase !== 'closed' && target === undefined)
+  }
+
+  /** The list is another, or more is known of it. */
+  function replace(next: Place) {
+    if (middleOf(next) !== middleOf(place)) strip.shift(middleOf(next))
+    place = next
+  }
+
   // What is drawn
 
   /** Has the photo and those beside it in the row, and nothing else. moved is the way it was gone to. */
@@ -190,7 +237,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
       const now = by === 0 ? photo : index === undefined ? undefined : photoAt(view, index)
       let slide = slides.get(n + by)
       if (slide?.photo && slide.photo.id !== now?.id) {
-        slide.element.remove()
+        slide.drop()
         slide = undefined
       }
       if (!slide) {
@@ -198,7 +245,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
         slides.set(n + by, slide)
         row.append(slide.element)
       }
-      if (now) slide.fill(now, index === undefined ? undefined : below.pictureOf(index))
+      if (now) slide.fill(now, index === undefined ? undefined : (below.pictureOf(index) ?? strip.pictureOf(index)))
       else if (list && index !== undefined) {
         const month = monthAt(list, index)
         const ratios = list.bones[month]?.ratios
@@ -207,7 +254,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     }
     for (const [at, slide] of slides) {
       if (wanted.has(at)) continue
-      slide.element.remove()
+      slide.drop()
       slides.delete(at)
     }
     read(moved)
@@ -220,6 +267,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     pictures.need(
       wanted.map(([at, slide]) => ({ by: at - n, ...slide.missing })),
       moved,
+      original.isReading() ? [] : strip.missing(),
     )
   }
 
@@ -325,7 +373,38 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     photo = photoAt(view, index)
     original.look(photo)
     hasMoved = true
+    strip.go(index, true)
     arrange(by)
+    settle()
+    look()
+    if (photo) writer.put(photo)
+    say()
+  }
+
+  /** Goes to a photo that may be far away. It takes the place of this one at once: those between them are not seen. */
+  function jump(index: number) {
+    // The second press on the list may be told of here, when the first has opened the photo
+    if (phase !== 'open' || isSecond) return
+    const by = index - middleOf(place)
+    if (by === 0) return
+    press++
+    closeup.leave()
+    halt()
+    offset = 0
+    // Those that are near it in the list stay, with their pictures. The row does not get longer
+    const on = by > 0 ? Math.ceil(by) : Math.floor(by)
+    const near = [...slides]
+    slides.clear()
+    for (const [at, slide] of near) {
+      slide.renumber(at - on)
+      slides.set(at - on, slide)
+    }
+    place = { index, isGone: false }
+    photo = photoAt(view, index)
+    original.look(photo)
+    hasMoved = true
+    strip.go(index, true)
+    arrange(by > 0 ? 1 : -1)
     settle()
     look()
     if (photo) writer.put(photo)
@@ -432,12 +511,19 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     }
   }
 
+  /** Says in the page what is to be hidden. */
+  function mark() {
+    for (const [name, is] of [['bare', isBare], ['zoomed', closeup.isZoomed()]] as const) {
+      if (is) dialog.dataset[name] = 'true'
+      else delete dialog.dataset[name]
+    }
+  }
+
   function setBare(is: boolean) {
     isBare = is
     // What is hidden cannot keep it
     if (is && chrome.contains(document.activeElement)) dialog.focus({ preventScroll: true })
-    if (is) dialog.dataset['bare'] = 'true'
-    else delete dialog.dataset['bare']
+    mark()
   }
 
   function open(index: number) {
@@ -449,6 +535,8 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     place = { index, isGone: false }
     const spot = below.spotOf(index)
     show()
+    strip.go(index, false)
+    refreshStrip()
     arrange()
     settle()
     look()
@@ -489,6 +577,8 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
       target = undefined
       place = { index: found.index, isGone: false }
       photo = photoAt(view, found.index)
+      strip.go(found.index, false)
+      refreshStrip()
       arrange()
       settle()
       look()
@@ -587,11 +677,11 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     land()
     unpull()
     isBare = false
-    delete dialog.dataset['bare']
+    mark()
     pictures.stop()
     writer.drop()
     written = []
-    for (const slide of slides.values()) slide.element.remove()
+    for (const slide of slides.values()) slide.drop()
     slides.clear()
     sliding?.cancel()
     sliding = undefined
@@ -600,6 +690,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     photo = undefined
     place = { index: 0, isGone: false }
     hasMoved = false
+    strip.refresh(false)
   }
 
   // What happens
@@ -608,7 +699,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     if (phase === 'closed') return
     if (phase === 'waiting') return seekOn()
     if (change) {
-      place = placeAfter(place, photo, change, view)
+      replace(placeAfter(place, photo, change, view))
       refresh()
       if (phase !== 'closing') look()
     }
@@ -620,7 +711,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     if (phase === 'closed') return
     if (place.isGone && photo) {
       const found = find(view, photo)
-      if (typeof found === 'object') place = { index: found.index, isGone: false }
+      if (typeof found === 'object') replace({ index: found.index, isGone: false })
     }
     refresh()
     say()
@@ -631,6 +722,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     const known = photo
     if (!place.isGone) photo = photoAt(view, place.index) ?? photo
     if (phase === 'open') original.look(photo)
+    refreshStrip()
     arrange()
     if (!known && photo && phase === 'open') writer.put(photo)
   }
@@ -697,6 +789,12 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     if (phase === 'opening') opened()
     const slide = slides.get(n)
     if (phase !== 'open' || !slide) return
+    if (byTouch ? isSpoiled || strip.isHeld() : !closeup.isZoomed() && !isBare && strip.has(middle)) {
+      isSpoiled = byTouch
+      letGo?.()
+      if (isPulled) putBack()
+      return settle()
+    }
     const from = seenIn(slide)
     letGo?.()
     if (isPulled) putBack()
@@ -714,7 +812,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
     if (event.ctrlKey) return
     // The browser would go back to the page before
     event.preventDefault()
-    if (phase !== 'open') return
+    if (phase !== 'open' || strip.isHeld()) return
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? lineHeight : 1
     const by = { x: event.deltaX * unit, y: event.deltaY * unit }
     if (!closeup.isZoomed()) return wheel.turn(by, event.timeStamp)
@@ -763,6 +861,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
         hold: () => {},
         end() {
           closeup.end()
+          isSpoiled = false
           wheel.rest(clock.now())
         },
       },
@@ -776,18 +875,20 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
           isStopping = false
           if (phase === 'opening') opened()
           if (phase !== 'open') return
+          isSpoiled = strip.isHeld()
+          if (isSpoiled) return
           if (isPulled) putBack()
           halt()
           isStopping = closeup.touch()
         },
         drag(way, _, isLeft) {
-          if (phase !== 'open' || (closeup.isPinched() && !isLeft)) return undefined
+          if (phase !== 'open' || isSpoiled || (closeup.isPinched() && !isLeft)) return undefined
           if (closeup.isZoomed()) return follow(closeup.drag())
           if (isLeft || way === 'up') return undefined
           return way === 'across' ? across() : pull()
         },
         tap() {
-          if (phase !== 'open' || closeup.isPinched()) return false
+          if (phase !== 'open' || isSpoiled || closeup.isPinched()) return false
           // A press on what moves only stops it
           const isOnlyStop = offset !== 0 || isStopping || isSecond
           settle()
@@ -801,7 +902,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
           return () => mine === press && phase === 'open' && setBare(!isBare)
         },
         twice({ x, y }) {
-          if (phase !== 'open' || closeup.isPinched()) return
+          if (phase !== 'open' || isSpoiled || closeup.isPinched()) return
           const by = offset
           settle()
           if (!closeup.twice({ x: x - by, y }, wasBare)) setBare(!isBare)
@@ -865,6 +966,7 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
       leaving = undefined
       phase = 'closed'
       clear()
+      strip.stop()
       tellCurrent()
       writer.stop()
       hideBelow(false)

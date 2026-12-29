@@ -40,6 +40,27 @@ export async function add(page: Page, count: number) {
   await change(page, count)
 }
 
+/** Has the server answer with a list of one photo, the latest there is. */
+export async function leaveOne(page: Page) {
+  const version = '1'.repeat(32)
+  let old = ''
+  await page.route('**/api/view/library', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as Skeleton
+    const [month] = body.months
+    const day = month?.days[0]
+    if (!month || !day) throw new Error('there are no photos')
+    old = month.version
+    const one = { ...month, version, ratios: Buffer.from(month.ratios, 'base64').subarray(0, 1).toString('base64'), days: [day.with(1, 1)] }
+    await route.fulfill({ response, json: { ...body, months: [one] } })
+  })
+  await page.route(`**/api/view/library/*?v=${version}`, async (route) => {
+    const response = await route.fetch({ url: route.request().url().replace(version, old) })
+    const body = (await response.json()) as Month
+    await route.fulfill({ response, json: Object.fromEntries(Object.entries(body).map(([name, list]) => [name, list.slice(0, 1)])) })
+  })
+}
+
 /** Has the page told that it was hidden and shown again, which reads the list anew. */
 export const comeBack = (page: Page) =>
   page.evaluate(() => {

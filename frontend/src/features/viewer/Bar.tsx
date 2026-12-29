@@ -10,20 +10,26 @@ import type { Playing, Video } from './video'
 
 const failures = { no_picture: words.noFileToSave, no_answer: words.cannotSave }
 
-/** What can be done with a photo. Its ID is unknown until its month is there: the buttons stay, as they may have the focus. */
-export function Bar({ saver, id }: { saver: Saver; id: string | undefined }) {
-  const { busy, failed } = useSyncExternalStore(saver.watch, saver.state)
+type Saving = { saver: Saver; id: string | undefined }
+
+/** Why the photo could not be saved. */
+export function Failure({ saver, id }: Saving) {
+  const { failed } = useSyncExternalStore(saver.watch, saver.state)
+  if (!failed || failed.id !== id) return undefined
   return (
-    <>
-      {failed && failed.id === id && (
-        <p role="alert" className={styles.failure}>
-          {failures[failed.why]}
-        </p>
-      )}
-      <Buttons>
-        <Button name={words.save} icon="save" isOff={id === undefined || busy.includes(id)} onPress={() => id !== undefined && saver.save(id)} />
-      </Buttons>
-    </>
+    <p role="alert" className={styles.failure}>
+      {failures[failed.why]}
+    </p>
+  )
+}
+
+/** What can be done with a photo. Its ID is unknown until its month is there: the buttons stay, as they may have the focus. */
+export function Bar({ saver, id }: Saving) {
+  const { busy } = useSyncExternalStore(saver.watch, saver.state)
+  return (
+    <Buttons>
+      <Button name={words.save} icon="save" isOff={id === undefined || busy.includes(id)} onPress={() => id !== undefined && saver.save(id)} />
+    </Buttons>
   )
 }
 

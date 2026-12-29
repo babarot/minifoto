@@ -40,14 +40,14 @@ test('it tells of each photo once it is looked at, and of none on the way back',
       look()
     })
     const dialog = document.createElement('dialog')
-    const [ground, row, chrome] = ['', '', ''].map(() => dialog.appendChild(document.createElement('div')))
-    if (!ground || !row || !chrome) throw new Error('nothing to put it in')
+    const [ground, row, chrome, strip] = ['', '', '', ''].map(() => dialog.appendChild(document.createElement('div')))
+    if (!ground || !row || !chrome || !strip) throw new Error('nothing to put it in')
     document.body.append(dialog)
     const none = () => undefined
     const below = { cover: none, bring: none, spotOf: none, pictureOf: none, lift: none, focus: none }
     const urls = { push: none, replace: none, leave: none, home: none }
     const clock = { now: () => performance.now(), after: () => () => {} }
-    const track = window.tracking.createTrack({ dialog, ground, row, chrome }, view, below, urls, clock, () => {})
+    const track = window.tracking.createTrack({ dialog, ground, row, chrome, strip }, view, below, urls, clock, () => {})
     window.track = track
     window.seen = []
     track.watch(() => window.seen.push(track.current()?.photo?.id ?? 'none'))
