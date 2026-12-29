@@ -961,7 +961,11 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
         },
         drag(way, _, isLeft) {
           if (phase !== 'open' || isSpoiled || (closeup.isPinched() && !isLeft)) return undefined
-          if (closeup.isZoomed()) return follow(closeup.drag())
+          if (closeup.isZoomed()) {
+            // The finger may have stopped the row on its way
+            settle()
+            return follow(closeup.drag())
+          }
           if (isLeft || way === 'up') return undefined
           return way === 'across' ? across() : pull()
         },

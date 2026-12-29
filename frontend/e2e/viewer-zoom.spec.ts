@@ -5,7 +5,7 @@ import { expect, test } from './fixture'
 import { region } from './library'
 import { Fingers, send } from './pinch'
 import { goesOn, openVideo } from './video'
-import { focused, inURL, isClosed, isOpen, openList, openPhoto, rest, shows, viewer } from './viewer'
+import { focused, inURL, isClosed, isOpen, openList, openPhoto, rest, shows, slowRow, stopRow, viewer } from './viewer'
 
 // A photo that is looked at closely.
 
@@ -688,6 +688,30 @@ test('the zoom of the browser keeps its keys', async ({ page }) => {
   expect(isTaken).not.toContain(true)
   await rest(page)
   expect((await seen(page)).scale).toBeCloseTo(1)
+})
+
+test('zoomed and moved before it has come to its place, it comes there all the same', async ({ page }) => {
+  await openOf(page, 'image/jpeg')
+  await settled(page)
+  await page.keyboard.press('ArrowLeft')
+  await rest(page)
+  await slowRow(page, true)
+  await page.keyboard.press('ArrowRight')
+  await stopRow(page)
+  await page.keyboard.press('+')
+  await stopRow(page)
+  // It is as large as it gets by then, or the finger would stop that as well
+  await viewer(page).evaluate(async (e) => {
+    for (const one of e.getAnimations({ subtree: true })) if (one.playState === 'running') one.finish()
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+  })
+  await slowRow(page, false)
+  const [x, y] = centerOf(page)
+  await play(page, [...go([x, y], [x + 20, y]), ...lift([x + 20, y])])
+  await rest(page)
+  expect((await seen(page)).scale).toBeGreaterThan(1.4)
+  const lefts = await viewer(page).evaluate((e) => [...e.querySelectorAll('[style*="--n"]')].map((one) => Math.abs(one.getBoundingClientRect().left)))
+  expect(Math.min(...lefts)).toBeLessThan(0.5)
 })
 
 test.describe('with less motion', () => {
