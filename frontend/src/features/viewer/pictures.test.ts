@@ -92,3 +92,55 @@ test('stopped, it asks for nothing more', () => {
   expect(asked).toHaveLength(before)
   expect(going.size).toBe(0)
 })
+
+test('those of the strip come last, once the large one is there, and none is read twice', () => {
+  const small = ['t0', 't1', 't3', 't-3']
+  expect(orderOf(needs(), 1, never, small)).toEqual({ first: ['t0', 'p0'], then: ['t1', 't-1', 't2', 't-2'] })
+  expect(orderOf(needs(0, ['p0', 't0']), 1, never, small).then).toEqual(['t1', 't-1', 't2', 't-2', 'p1', 'p-1', 'p2', 'p-2', 't0', 't3', 't-3'])
+})
+
+test('one that both the strip and the photo want is asked for once, and one that left the strip is given up', () => {
+  const { asked, given, pictures } = make()
+  pictures.need([{ by: 0, thumb: 't0' }], undefined, ['t0', 't1', 't2'])
+  expect(asked).toEqual(['t0', 't1', 't2'])
+  pictures.need([{ by: 0, thumb: 't1' }], undefined, ['t1', 't2', 't3'])
+  expect(asked).toEqual(['t0', 't1', 't2', 't3'])
+  expect(given).toEqual(['t0'])
+})
+
+test('while the strip runs no large one is read, however long it takes for each photo', () => {
+  const { asked, clock, given, pictures } = make()
+  pictures.need(needs(0))
+  expect(asked).toContain('p0')
+  for (let at = 1; at < 6; at++) {
+    pictures.run(false)
+    pictures.need([{ by: 0, thumb: `t${at}`, preview: `p${at}` }], undefined, [`t${at}`, `t${at + 1}`])
+    // Slowly: a photo stays for longer than one has to that is only passed by the keys
+    for (let i = 0; i < 10; i++) {
+      clock.pass(40)
+      pictures.run(false)
+    }
+  }
+  expect(asked.filter((url) => url.startsWith('p'))).toEqual(['p0'])
+  expect(given).toContain('p0')
+  expect(asked).toContain('t6')
+  // The finger is still there, and rests
+  clock.pass(149)
+  expect(asked).not.toContain('p5')
+  clock.pass(1)
+  expect(asked.filter((url) => url.startsWith('p'))).toEqual(['p0', 'p5'])
+  // It goes on, and the photo is another one
+  pictures.run(false)
+  expect(given).toContain('p5')
+})
+
+test('while the strip rushes by nothing is begun, and once it has arrived all is at once', () => {
+  const { asked, clock, pictures } = make()
+  pictures.run(true)
+  pictures.need([{ by: 0, thumb: 't9', preview: 'p9' }], undefined, ['t9', 't10'])
+  clock.pass(100)
+  expect(asked).toEqual([])
+  pictures.arrive()
+  pictures.need(needs(20))
+  expect(asked).toEqual(['t20', 'p20', 't21', 't19'])
+})
