@@ -1009,7 +1009,12 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
       if (phase === 'closed' || phase === 'closing') return
       leave({ isAsked: true, isShown: false })
     },
-    bare: (is) => phase === 'open' && setBare(is),
+    bare(is) {
+      if (phase !== 'open') return
+      // A press that still waits for a second one would turn it around again
+      press++
+      setBare(is)
+    },
     closed() {
       // It may be told of late, when a photo is open again
       if (dialog.open || phase === 'closed' || phase === 'closing') return

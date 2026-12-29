@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { centerOf, isBare, play, press, settled } from './closeup'
 import { expect, leaveOut, test } from './fixture'
 import { large, middle, shows, viewer } from './viewer'
 import { about, goesOn, hold, openVideo, videos } from './video'
@@ -70,6 +71,28 @@ test('when the words take the place of the slider, the keys still go on', async 
   leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
 })
 
+test('while its buttons are hidden, a failure brings them back', async ({ page, words, problems }) => {
+  let answer = () => {}
+  const answers = new Promise<void>((done) => (answer = done))
+  await page.route(videos, async (route) => {
+    await answers
+    await route.fulfill({ status: 404, json: { code: 'no_picture' } })
+  })
+  await openVideo(page, words)
+  await settled(page)
+  await play(page, press(centerOf(page)))
+  // They take a while to go
+  await expect(button(page, words.pause)).toHaveCount(0)
+  answer()
+  await expect.poll(() => isBare(page)).toBe(false)
+  await expect(viewer(page).getByRole('alert')).toBeVisible()
+  await expect(viewer(page).getByRole('alert')).toHaveText(words.videoNotReady)
+  await expect(button(page, words.play)).toBeVisible()
+  await play(page, press(centerOf(page)))
+  await expect.poll(() => isBare(page)).toBe(true)
+  leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
+})
+
 test('one that does not come for long says that it is loading', async ({ page, words }) => {
   await hold(page)
   await openVideo(page, words)
@@ -81,21 +104,21 @@ test('one that does not come for long says that it is loading', async ({ page, w
 /** Has the browser refuse to play what would sound, or anything, until it is let. */
 const refuse = (page: Page, what: 'sound' | 'all') =>
   page.addInitScript((which) => {
-    const play = HTMLMediaElement.prototype.play
+    const own = HTMLMediaElement.prototype.play
     HTMLMediaElement.prototype.play = function () {
       const mayPlay = document.documentElement.dataset['may'] === 'yes' || (which === 'sound' && this.muted)
-      return mayPlay ? play.call(this) : Promise.reject(new DOMException('made up', 'NotAllowedError'))
+      return mayPlay ? own.call(this) : Promise.reject(new DOMException('made up', 'NotAllowedError'))
     }
   }, what)
 
 test('refused by the browser, it can be played by its button', async ({ page, words }) => {
   await refuse(page, 'all')
   await openVideo(page, words)
-  const play = button(page, words.play)
-  await expect(play).toBeVisible()
+  const start = button(page, words.play)
+  await expect(start).toBeVisible()
   await expect(viewer(page).getByRole('alert')).toHaveCount(0)
   await page.evaluate(() => void (document.documentElement.dataset['may'] = 'yes'))
-  await play.click()
+  await start.click()
   await goesOn(page)
 })
 

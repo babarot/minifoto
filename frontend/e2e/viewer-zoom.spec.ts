@@ -714,6 +714,21 @@ test('zoomed and moved before it has come to its place, it comes there all the s
   expect(Math.min(...lefts)).toBeLessThan(0.5)
 })
 
+test('buttons that are brought back while a press waits for a second one stay', async ({ page }) => {
+  await openOf(page, 'image/jpeg')
+  await settled(page)
+  await play(page, press(centerOf(page)))
+  await expect.poll(() => isBare(page)).toBe(true)
+  // In the same moment as the press, which would bring them back by itself later on
+  await viewer(page).evaluate((e) => {
+    addEventListener('pointerup', () => e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })), { once: true })
+  })
+  await play(page, press(centerOf(page)))
+  expect(await isBare(page)).toBe(false)
+  await settled(page)
+  expect(await isBare(page)).toBe(false)
+})
+
 test.describe('with less motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
   test('it goes where it rests at once, and no further than the finger', async ({ page }) => {

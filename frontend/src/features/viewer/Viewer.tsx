@@ -88,6 +88,22 @@ export function Viewer({ of, list, below, ref }: Props) {
   const id = photo?.id
   useEffect(() => saver.look(id), [saver, id])
 
+  // A failure is not to be missed while the photo is by itself. Whoever wants it so again presses again
+  useEffect(() => {
+    const onEach = (watch: Video['watch'], failure: () => unknown) => {
+      let last = failure()
+      return watch(() => {
+        const now = failure()
+        if (now && now !== last) track.current?.bare(false)
+        last = now
+      })
+    }
+    const stops = [onEach(saver.watch, () => saver.state().failed), onEach(video.watch, () => video.state()?.trouble)]
+    return () => {
+      for (const stop of stops) stop()
+    }
+  }, [saver, video])
+
   useImperativeHandle(ref, () => ({ open: (index) => track.current?.open(index) }), [])
 
   const close = () => track.current?.close()

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import type { Messages } from '../src/messages/en'
 import type { PhotoInfo } from '../src/api/gen/server'
+import { centerOf, isBare, openOf, play, press, seen, settled, twoPresses } from './closeup'
 import { expect, leaveOut, test } from './fixture'
 import { inURL, large, middle, openList, openPhoto, rest, shows, viewer } from './viewer'
 import { openVideo } from './video'
@@ -22,10 +23,10 @@ const nameOf = async (page: Page) => {
  */
 const noteLinks = (page: Page) =>
   page.evaluate(() => {
-    const press = HTMLAnchorElement.prototype.click
+    const own = HTMLAnchorElement.prototype.click
     HTMLAnchorElement.prototype.click = function () {
       document.documentElement.dataset['pressed'] = this.hasAttribute('download') ? this.pathname : 'to leave the page'
-      press.call(this)
+      own.call(this)
     }
   })
 
@@ -121,3 +122,42 @@ test('what is said of one photo is not said of the next', async ({ page, words, 
   await expect(viewer(page).getByRole('alert')).toHaveCount(0)
   leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
 })
+
+for (const isZoomed of [false, true]) {
+  test(`what is said while the photo is ${isZoomed ? 'zoomed' : 'by itself'} brings the buttons back, once`, async ({ page, words, problems }) => {
+    await openOf(page, 'image/jpeg')
+    await settled(page)
+    let answer = () => {}
+    const answers = new Promise<void>((done) => (answer = done))
+    await page.route(files, async (route) => {
+      await answers
+      await route.fulfill({ status: 404, json: { code: 'no_picture' } })
+    })
+    const asked = page.waitForRequest(files)
+    await save(page, words).click()
+    await asked
+    const at = centerOf(page)
+    await play(page, isZoomed ? twoPresses(at) : press(at))
+    await rest(page)
+    await expect.poll(() => isBare(page)).toBe(true)
+    // They take a while to go
+    await expect(save(page, words)).toHaveCount(0)
+    const before = await seen(page)
+    answer()
+    await expect.poll(() => isBare(page)).toBe(false)
+    const alert = viewer(page).getByRole('alert')
+    await expect(alert).toBeVisible()
+    await expect(alert).toHaveText(words.noFileToSave)
+    await expect(save(page, words)).toBeVisible()
+    // Nothing else is done to the photo
+    expect(await seen(page)).toEqual(before)
+    if (isZoomed) expect(before.scale).toBeGreaterThan(1.4)
+    // They go as ever, and the same failure does not bring them again
+    await play(page, press(at))
+    await expect.poll(() => isBare(page)).toBe(true)
+    // Until it may be saved again, which is told of like a failure
+    await expect(viewer(page).getByRole('button', { name: words.save, exact: true, includeHidden: true })).toHaveAttribute('aria-disabled', 'false')
+    expect(await isBare(page)).toBe(true)
+    leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
+  })
+}
