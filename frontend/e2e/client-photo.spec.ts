@@ -67,8 +67,13 @@ test('a video plays, and goes on from another place', async ({ client }) => {
     video.muted = true
     video.playsInline = true
     video.loop = true
+    // Told when it fails, since the code alone does not say what went wrong
+    let step = 'starting'
     const failed = new Promise<never>((_, reject) => {
-      video.addEventListener('error', () => reject(new Error(`the video fails: ${video.error?.code}`)))
+      video.addEventListener('error', () => {
+        const { error, currentTime, readyState } = video
+        reject(new Error(`the video fails while ${step}: ${error?.code} "${error?.message}", at ${currentTime}, ready ${readyState}`))
+      })
     })
     const until = (name: string, good: () => boolean) =>
       Promise.race([
@@ -83,13 +88,15 @@ test('a video plays, and goes on from another place', async ({ client }) => {
     document.body.append(video)
     await Promise.race([failed, video.play()])
     await until('timeupdate', () => video.currentTime > 0)
+    step = 'going to another place'
     video.pause()
     video.currentTime = 4
     await until('seeked', () => !video.seeking)
     // WebKit on Linux still tells of the old place for a moment then
     for (let turn = 0; turn < 100 && Math.abs(video.currentTime - 4) > 0.04; turn++) await new Promise((done) => setTimeout(done, 20))
     const there = video.currentTime
-    await video.play()
+    step = 'going on from there'
+    await Promise.race([failed, video.play()])
     await until('timeupdate', () => video.currentTime !== there)
     return { there, width: video.videoWidth, height: video.videoHeight, duration: video.duration }
   }, id)
