@@ -35,6 +35,29 @@ export async function rest(page: Page) {
   })
 }
 
+/** Has the photos take so long to the next one that a slow page can be stopped on its way, or as long as ever again. */
+export const slowRow = (page: Page, isSlow: boolean) =>
+  viewer(page).evaluate((e, is) => {
+    if (is) e.style.setProperty('--time-slide', '60s')
+    else e.style.removeProperty('--time-slide')
+  }, isSlow)
+
+/** Has the photos stand still on their way to the next one, which the page does not notice. It comes after slowRow. */
+export async function stopRow(page: Page) {
+  const stopped = await viewer(page).evaluate((e) => {
+    const all = e.querySelector('[style*="--between"]')?.getAnimations() ?? []
+    for (const one of all) {
+      one.pause()
+      one.currentTime = 10_000
+    }
+    return all.length
+  })
+  expect(stopped).toBe(1)
+}
+
+/** Where all the photos beside each other are, on their way as well. */
+export const rowAt = (page: Page) => viewer(page).evaluate((e) => e.querySelector('[style*="--between"]')?.getBoundingClientRect().left ?? NaN)
+
 /** Presses a photo of the list by its place in the page, and waits until it is open and rests. */
 export async function openPhoto(page: Page, at: number) {
   await region(page).getByRole('button').nth(at).click()

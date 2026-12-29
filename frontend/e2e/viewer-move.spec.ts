@@ -1,8 +1,9 @@
+import { centerOf, play, settled } from './closeup'
 import { expect, test } from './fixture'
 import { region, scrollTo } from './library'
 import { named } from './named'
 import { send, wheel } from './pinch'
-import { allLarge, drag, inList, inURL, isClosed, large, middle, openList, openPhoto, rest, shows, viewer } from './viewer'
+import { allLarge, drag, inList, inURL, isClosed, large, middle, openList, openPhoto, rest, rowAt, shows, slowRow, stopRow, viewer } from './viewer'
 
 // From one photo to the next.
 
@@ -43,6 +44,22 @@ test('the arrow keys go on, the URL with them, and a reload shows the same photo
   // One step back is the list, however many photos there were
   await page.goBack()
   await isClosed(page)
+})
+
+test('touched on its way it stays under the finger, on a screen that is no whole number of pixels wide', async ({ page }) => {
+  await openList(page)
+  await openPhoto(page, 0)
+  await settled(page)
+  await viewer(page).evaluate((e) => {
+    e.style.width = `${innerWidth - 0.4}px`
+  })
+  await slowRow(page, true)
+  // What is left out of the width adds up with every photo
+  for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight')
+  await stopRow(page)
+  const before = await rowAt(page)
+  await play(page, [{ finger: 1, at: centerOf(page), does: 'down' }])
+  expect(Math.abs((await rowAt(page)) - before)).toBeLessThan(0.5)
 })
 
 test('it goes on into the next month', async ({ page }) => {

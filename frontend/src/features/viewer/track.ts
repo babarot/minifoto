@@ -180,7 +180,8 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   }, clock)
 
   const countNow = () => view.state().list?.count ?? 0
-  const widthNow = () => dialog.clientWidth
+  /** From one photo to the next. The width may be no whole number of pixels, and what is left out adds up with every photo. */
+  const strideNow = () => row.getBoundingClientRect().width + between
   const timeOf = (name: string) => (stillness.matches ? 0 : milliseconds(getComputedStyle(dialog).getPropertyValue(name)))
   const easing = () => getComputedStyle(dialog).getPropertyValue('--ease') || 'ease'
 
@@ -349,7 +350,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   function halt() {
     // The browser tells of the end of a motion a little after it, and by then the row is where it belongs
     if (sliding && sliding.playState !== 'finished') {
-      offset = new DOMMatrix(getComputedStyle(row).transform).m41 + n * (widthNow() + between)
+      offset = new DOMMatrix(getComputedStyle(row).transform).m41 + n * strideNow()
     }
     sliding?.cancel()
     sliding = undefined
@@ -388,7 +389,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
     closeup.leave()
     halt()
     n += by
-    offset += by * (widthNow() + between)
+    offset += by * strideNow()
     place = { index, isGone: false }
     photo = photoAt(view, index)
     original.look(photo)
@@ -845,7 +846,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
         row.style.transform = rowAt(offset)
       },
       end(by, speed) {
-        const to = stepOf({ by: offset, moved: by.x, speed: speed.x }, widthNow())
+        const to = stepOf({ by: offset, moved: by.x, speed: speed.x }, dialog.clientWidth)
         if (to === 0) settle()
         else step(to)
       },
