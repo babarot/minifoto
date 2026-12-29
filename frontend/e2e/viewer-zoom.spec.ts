@@ -134,8 +134,9 @@ test('pinched while it still comes out of the list, it is zoomed', async ({ page
   expect(await isBare(page)).toBe(true)
 })
 
-test('a press counts as soon as nothing moves, though a busy browser tells of that later', async ({ page }) => {
-  await page.addInitScript(() => {
+/** Has the page told of the end of a motion a second after it, as a busy browser tells of it a little later. */
+const tellLate = (page: Page) =>
+  page.addInitScript(() => {
     const own = Object.getOwnPropertyDescriptor(Animation.prototype, 'onfinish')
     Object.defineProperty(Animation.prototype, 'onfinish', {
       configurable: true,
@@ -144,19 +145,35 @@ test('a press counts as soon as nothing moves, though a busy browser tells of th
       },
     })
   })
+
+/** Presses in the moment in which the photo has come to rest. */
+const pressAtRest = (page: Page) =>
+  expect(async () => {
+    expect(await viewer(page).evaluate((e) => e.getAnimations({ subtree: true }).every((one) => one instanceof CSSTransition))).toBe(true)
+    await play(page, press(centerOf(page)))
+  }).toPass()
+
+test('a press counts as soon as a zoomed photo is at rest, though the page is told of that later', async ({ page }) => {
+  await tellLate(page)
   await openOf(page, 'image/jpeg')
   await settled(page)
   await play(page, twoPresses(centerOf(page)))
-  // Pressed in the same moment in which it has come to rest
-  await expect
-    .poll(async () => {
-      if (!(await viewer(page).evaluate((e) => e.getAnimations({ subtree: true }).every((one) => one instanceof CSSTransition)))) return 'it moves'
-      await play(page, press(centerOf(page)))
-      return (await isBare(page)) ? 'hidden' : 'shown'
-    })
-    .not.toBe('it moves')
+  await pressAtRest(page)
   expect(await isBare(page)).toBe(false)
   expect((await seen(page)).scale).toBeGreaterThan(2)
+})
+
+test('so it does after another photo was gone to, on a screen that is no whole number of pixels wide', async ({ page }) => {
+  await tellLate(page)
+  const { photos, at } = await openOf(page, 'image/jpeg')
+  await settled(page)
+  await viewer(page).evaluate((e) => {
+    e.style.width = `${innerWidth - 0.4}px`
+  })
+  await page.keyboard.press('ArrowRight')
+  await pressAtRest(page)
+  expect(await isBare(page)).toBe(true)
+  await shows(page, photos[at + 1])
 })
 
 test('two presses that are none of a pair each count, though one soon follows the other', async ({ page }) => {

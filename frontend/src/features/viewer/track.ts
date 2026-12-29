@@ -280,11 +280,12 @@ export function createTrack({ dialog, ground, row, chrome }: Parts, view: PhotoV
 
   /** Stops the row where it is seen. */
   function halt() {
-    if (sliding) {
+    // The browser tells of the end of a motion a little after it, and by then the row is where it belongs
+    if (sliding && sliding.playState !== 'finished') {
       offset = new DOMMatrix(getComputedStyle(row).transform).m41 + n * (widthNow() + between)
-      sliding.cancel()
-      sliding = undefined
     }
+    sliding?.cancel()
+    sliding = undefined
     row.style.transform = rowAt(offset)
   }
 
