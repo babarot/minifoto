@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { centerOf, infoOf, isBare, lift, openOf, play, press, seen, spread, twoPresses } from './closeup'
+import { centerOf, infoOf, isBare, lift, openOf, play, press, seen, spread, taken, twoPresses } from './closeup'
 import { expect, leaveOut, test } from './fixture'
 import { Fingers } from './pinch'
 import { inURL, isClosed, large, rest, shows, viewer } from './viewer'
@@ -78,8 +78,9 @@ test('zoomed, a photo gets all its pixels, in the same place and over what was t
   expect(read).toHaveLength(1)
   // Gone on, it is let go of
   await page.keyboard.press('ArrowRight')
-  await rest(page)
-  expect(await viewer(page).evaluate((e, long) => [...e.querySelectorAll('img')].filter((i) => Math.max(i.naturalWidth, i.naturalHeight) > long).length, large)).toBe(0)
+  await expect
+    .poll(() => viewer(page).evaluate((e, long) => [...e.querySelectorAll('img')].filter((i) => Math.max(i.naturalWidth, i.naturalHeight) > long).length, large))
+    .toBe(0)
 })
 
 test('a small zoom needs none of them', async ({ page }) => {
@@ -109,9 +110,8 @@ test('what no browser shows is not read, and is zoomed all the same', async ({ p
 
 test('what this browser cannot draw stays as it was, without a word', async ({ page }) => {
   const { photo, read } = await openSharp(page, 'image/heic')
-  const answered = page.waitForResponse(files)
   await zoom(page)
-  await (await answered).finished()
+  await taken(page, 'not drawn')
   const text = await viewer(page).innerText()
   await play(page, twoPresses(centerOf(page)))
   await rest(page)
@@ -126,9 +126,8 @@ test('what this browser cannot draw stays as it was, without a word', async ({ p
 test('a file that is not there leaves it as it was, and is not asked for again', async ({ page, problems }) => {
   await page.route(files, (route) => route.fulfill({ status: 404, json: { code: 'no_picture' } }))
   const { read } = await openSharp(page)
-  const answered = page.waitForResponse(files)
   await zoom(page)
-  await (await answered).finished()
+  await taken(page, 'original')
   await play(page, twoPresses(centerOf(page)))
   await rest(page)
   await zoom(page)

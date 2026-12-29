@@ -107,6 +107,39 @@ export const infoOf = (page: Page) =>
     return (await (await fetch(`api/photo/${id}/info`)).json()) as { type: string; width: number; height: number }
   })
 
+/**
+ * Has the page note what it has taken in: the answers it has read as JSON, by
+ * the end of their address, and each picture it has drawn or could not draw. A
+ * test hears of an answer when it is there, which a slow page has not read yet.
+ */
+const noteTaken = (page: Page) =>
+  page.addInitScript(() => {
+    const taken: string[] = []
+    Object.assign(window, { taken })
+    const { json } = Response.prototype
+    Response.prototype.json = async function (this: Response) {
+      try {
+        return (await json.call(this)) as unknown
+      } finally {
+        taken.push(this.url.split('/').at(-1) ?? '')
+      }
+    }
+    const { decode } = HTMLImageElement.prototype
+    HTMLImageElement.prototype.decode = async function (this: HTMLImageElement) {
+      try {
+        await decode.call(this)
+        taken.push('drawn')
+      } catch (error) {
+        taken.push('not drawn')
+        throw error
+      }
+    }
+  })
+
+/** Waits until the page has taken that in since the photo was opened by openOf. */
+export const taken = (page: Page, what: 'info' | 'original' | 'not drawn') =>
+  expect.poll(() => page.evaluate(() => (window as unknown as { taken: string[] }).taken)).toContain(what)
+
 /** The index of the first photo in the list whose file is of a type. A JPEG is 4000 pixels wide, and wider than high. */
 const find = (page: Page, type: string) =>
   page.evaluate(async (wanted) => {
@@ -125,14 +158,22 @@ const find = (page: Page, type: string) =>
 
 /** Opens the first photo whose file is of a type, once the page knows its size, which it asks for no video. */
 export async function openOf(page: Page, type: string) {
+  await noteTaken(page)
   const photos = await openList(page)
   const at = await find(page, type)
-  const known = type.startsWith('video/') ? undefined : page.waitForResponse((answer) => answer.url().endsWith('/info'))
+  const forget = () =>
+    page.evaluate(() => {
+      ;(window as unknown as { taken: string[] }).taken.length = 0
+    })
+  await forget()
   await region(page).getByRole('button').nth(Math.min(at, photos.length - 1)).click()
   await isOpen(page)
-  await (await known)?.finished()
-  for (let i = photos.length - 1; i < at; i++) await page.keyboard.press('ArrowRight')
+  for (let i = photos.length - 1; i < at; i++) {
+    await forget()
+    await page.keyboard.press('ArrowRight')
+  }
   await isOpen(page)
+  if (!type.startsWith('video/')) await taken(page, 'info')
   return { photos, at }
 }
 
