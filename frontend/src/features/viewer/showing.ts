@@ -11,9 +11,11 @@ export type Showing = {
   hasAfter: boolean
   /** Whether it is another one than was opened. */
   hasMoved: boolean
+  /** Whether the strip runs through the photos: it is one of many, and may be another one by now. */
+  isRunning: boolean
 }
 
-export const nothing: Showing = { photo: undefined, message: undefined, hasBefore: false, hasAfter: false, hasMoved: false }
+export const nothing: Showing = { photo: undefined, message: undefined, hasBefore: false, hasAfter: false, hasMoved: false, isRunning: false }
 
 export function createShowing() {
   let now = nothing

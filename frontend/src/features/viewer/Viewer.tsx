@@ -47,7 +47,7 @@ export function Viewer({ of, list, below, ref }: Props) {
   const [ask] = useState(() => createAsk(reach, clock))
   const [video] = useState(() => createVideo(ask, clock))
   const [saver] = useState(() => createSaver(ask, sendFor, clock))
-  const { photo, message, hasBefore, hasAfter, hasMoved } = useSyncExternalStore(showing.watch, showing.state)
+  const { photo, message, hasBefore, hasAfter, hasMoved, isRunning } = useSyncExternalStore(showing.watch, showing.state)
   const dialog = useRef<HTMLDialogElement>(null)
   const ground = useRef<HTMLDivElement>(null)
   const row = useRef<HTMLDivElement>(null)
@@ -125,7 +125,7 @@ export function Viewer({ of, list, below, ref }: Props) {
         <div className={styles.head}>
           <Button name={words.close} icon="back" onPress={close} />
           {photo && <When photo={photo} />}
-          {photo?.isVideo && <Sound video={video} />}
+          {photo?.isVideo && !isRunning && <Sound video={video} />}
         </div>
         {/* They stay when the month of a photo is not there yet: they may have the focus */}
         {(photo || hasBefore || hasAfter) && (
@@ -140,16 +140,16 @@ export function Viewer({ of, list, below, ref }: Props) {
         )}
         <div className={styles.foot}>
           {/* What comes and goes is above the strip, which stays under the finger */}
-          {photo?.isVideo && <VideoBar video={video} dialog={dialog} />}
+          {photo?.isVideo && !isRunning && <VideoBar video={video} dialog={dialog} />}
           <Failure saver={saver} id={id} />
           {/* The keys and the buttons beside the photo do all that it does. strip.ts says when it is there */}
           <div ref={strip} className={styles.strip} aria-hidden="true" hidden />
-          {(photo || hasBefore || hasAfter) && <Bar saver={saver} id={id} />}
+          {(photo || hasBefore || hasAfter) && <Bar saver={saver} id={id} isRunning={isRunning} />}
         </div>
       </div>
       <p role="status" className={message ? styles.message : styles.unseen} data-waits={message === 'loading'}>
         {/* The focus stays where it is, so nobody would hear that it is another photo */}
-        {message ? messages[message] : photo && hasMoved ? nameOf(photo) : ''}
+        {message ? messages[message] : photo && hasMoved && !isRunning ? nameOf(photo) : ''}
       </p>
     </dialog>
   )

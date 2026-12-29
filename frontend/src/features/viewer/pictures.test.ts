@@ -113,12 +113,12 @@ test('while the strip runs no large one is read, however long it takes for each 
   pictures.need(needs(0))
   expect(asked).toContain('p0')
   for (let at = 1; at < 6; at++) {
-    pictures.run(false)
+    pictures.run(false, true)
     pictures.need([{ by: 0, thumb: `t${at}`, preview: `p${at}` }], undefined, [`t${at}`, `t${at + 1}`])
     // Slowly: a photo stays for longer than one has to that is only passed by the keys
     for (let i = 0; i < 10; i++) {
       clock.pass(40)
-      pictures.run(false)
+      pictures.run(false, false)
     }
   }
   expect(asked.filter((url) => url.startsWith('p'))).toEqual(['p0'])
@@ -129,14 +129,17 @@ test('while the strip runs no large one is read, however long it takes for each 
   expect(asked).not.toContain('p5')
   clock.pass(1)
   expect(asked.filter((url) => url.startsWith('p'))).toEqual(['p0', 'p5'])
+  // A finger that rests is never quite still
+  pictures.run(false, false)
+  expect(given).not.toContain('p5')
   // It goes on, and the photo is another one
-  pictures.run(false)
+  pictures.run(false, true)
   expect(given).toContain('p5')
 })
 
 test('while the strip rushes by nothing is begun, and once it has arrived all is at once', () => {
   const { asked, clock, pictures } = make()
-  pictures.run(true)
+  pictures.run(true, true)
   pictures.need([{ by: 0, thumb: 't9', preview: 'p9' }], undefined, ['t9', 't10'])
   clock.pass(100)
   expect(asked).toEqual([])

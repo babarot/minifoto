@@ -8,6 +8,9 @@ import { viewer, type Known } from './viewer'
 /** The strip, which is in the page also when it is not shown. */
 export const strip = (page: Page) => viewer(page).locator('div[aria-hidden=true]')
 
+/** From one photo of it to the next, in pixels. */
+export const pitch = 28
+
 type Small = { color: string; x: number; width: number; /** Whether its picture is there. */ isDrawn: boolean }
 
 /** The photos in it from the left, by where their middle is from that of the strip, and how wide they are seen. */
@@ -36,5 +39,23 @@ export const centers = (page: Page, photo: Known | undefined) =>
 export async function spotOf(page: Page, by: number): Promise<[number, number]> {
   const box = await strip(page).boundingBox()
   if (!box) throw new Error('there is no strip')
-  return [box.x + box.width / 2 + Math.sign(by) * (38 + (Math.abs(by) - 1) * 28), box.y + box.height / 2]
+  return [box.x + box.width / 2 + Math.sign(by) * (38 + (Math.abs(by) - 1) * pitch), box.y + box.height / 2]
 }
+
+/** Waits until the strip and the photo above it rest at the same one, whose month is there. */
+export const agree = (page: Page) =>
+  expect
+    .poll(() =>
+      viewer(page).evaluate((e) => {
+        const all = e.querySelector('div[aria-hidden=true]')
+        const { left, width } = all?.getBoundingClientRect() ?? new DOMRect()
+        const small = [...(all?.querySelectorAll<HTMLElement>(':scope > div > div') ?? [])].find((one) => {
+          const box = one.getBoundingClientRect()
+          return Math.abs(box.left + box.width / 2 - left - width / 2) < 0.1
+        })
+        const slide = [...e.querySelectorAll<HTMLElement>('[style*="--n"]')].find((one) => Math.abs(one.getBoundingClientRect().left) < 1)
+        const color = small?.style.backgroundColor
+        return Boolean(color) && color === (slide?.firstElementChild as HTMLElement | undefined)?.style.backgroundColor
+      }),
+    )
+    .toBe(true)

@@ -24,11 +24,11 @@ export function Failure({ saver, id }: Saving) {
 }
 
 /** What can be done with a photo. Its ID is unknown until its month is there: the buttons stay, as they may have the focus. */
-export function Bar({ saver, id }: Saving) {
+export function Bar({ saver, id, isRunning }: Saving & { isRunning: boolean }) {
   const { busy } = useSyncExternalStore(saver.watch, saver.state)
   return (
     <Buttons>
-      <Button name={words.save} icon="save" isOff={id === undefined || busy.includes(id)} onPress={() => id !== undefined && saver.save(id)} />
+      <Button name={words.save} icon="save" isOff={id === undefined || busy.includes(id)} onPress={() => id !== undefined && !isRunning && saver.save(id)} />
     </Buttons>
   )
 }

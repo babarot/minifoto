@@ -31,6 +31,8 @@ const lineHeight = 16
 const patience = 1000
 /** How long after a press on the list another one may be the second of the two, in milliseconds. */
 const twice = 500
+/** How often the words change while the strip runs through the photos, in milliseconds. */
+const sayings = 250
 
 /** How many times as large a key has the photo, and which part of the screen another one moves it by. */
 const byKey = 1.5
@@ -121,6 +123,10 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   let isStopping = false
   /** Whether a finger was on the strip as well. Nothing comes of the others then, until all are up. */
   let isSpoiled = false
+  /** Whether the strip runs through the photos, under a finger or thrown by it. Until it has arrived this is one of many. */
+  let isRunning = false
+  /** What is to be said of the photo it is at, a while after the last. */
+  let sayLater: (() => void) | undefined
   /** Whether the photo was by itself before it was pressed, and the number of that press: what is left to do for it may come too late. */
   let wasBare = false
   let press = 0
@@ -208,6 +214,11 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
         return phase === 'open' && !isBare && !isPulled && !letGo && !closeup.isZoomed() && !closeup.isPinched()
       },
       press: jump,
+      pass,
+      run(isRushing, isOther) {
+        if (isRunning) pictures.run(isRushing, isOther)
+      },
+      arrive,
       changed: () => read(),
     },
     clock,
@@ -226,20 +237,26 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
 
   // What is drawn
 
-  /** Has the photo and those beside it in the row, and nothing else. moved is the way it was gone to. */
+  /**
+   * Has the photo and those beside it in the row, and nothing else. moved is
+   * the way it was gone to. While the strip runs none is made that is only
+   * beside it.
+   */
   function arrange(moved?: 1 | -1) {
     const { list } = view.state()
     const wanted = new Set<number>()
     for (let by = -ready; by <= ready; by++) {
       const index = besideOf(place, by, countNow())
-      if (by !== 0 && index === undefined) continue
-      wanted.add(n + by)
+      if (by !== 0 && (index === undefined || (isRunning && !slides.has(n + by)))) continue
       const now = by === 0 ? photo : index === undefined ? undefined : photoAt(view, index)
       let slide = slides.get(n + by)
       if (slide?.photo && slide.photo.id !== now?.id) {
         slide.drop()
+        slides.delete(n + by)
+        if (isRunning && by !== 0) continue
         slide = undefined
       }
+      wanted.add(n + by)
       if (!slide) {
         slide = new Slide(n + by)
         slides.set(n + by, slide)
@@ -263,7 +280,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   function read(moved?: 1 | -1) {
     if (phase === 'closed' || phase === 'closing' || document.visibilityState !== 'visible') return
     // A file can be a hundred times as large as those, and has the connection for itself
-    const wanted = [...slides].filter(([at]) => at === n || !original.isReading())
+    const wanted = [...slides].filter(([at]) => at === n || !(isRunning || original.isReading()))
     pictures.need(
       wanted.map(([at, slide]) => ({ by: at - n, ...slide.missing })),
       moved,
@@ -300,7 +317,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
     view.look(index, index)
   }
 
-  const current = () => (phase === 'open' ? slides.get(n) : undefined)
+  const current = () => (phase === 'open' && !isRunning ? slides.get(n) : undefined)
 
   function tellCurrent() {
     const slide = current()
@@ -314,12 +331,14 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   }
 
   function say() {
+    sayLater?.()
+    sayLater = undefined
     tellCurrent()
     const { trouble } = view.state()
     if (phase === 'closed') return tell(nothing)
     const message = !target ? undefined : find(view, target) === 'missing' ? 'missing' : trouble ? 'trouble' : 'loading'
     const has = (by: number) => target === undefined && besideOf(place, by, countNow()) !== undefined
-    tell({ photo, message, hasBefore: has(-1), hasAfter: has(1), hasMoved })
+    tell({ photo, message, hasBefore: has(-1), hasAfter: has(1), hasMoved, isRunning })
   }
 
   // The row
@@ -357,6 +376,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   function step(by: 1 | -1) {
     if (phase === 'opening') opened()
     if (phase !== 'open') return
+    endRun()
     letGo?.()
     if (isPulled) putBack()
     const index = besideOf(place, by, countNow())
@@ -385,9 +405,23 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   function jump(index: number) {
     // The second press on the list may be told of here, when the first has opened the photo
     if (phase !== 'open' || isSecond) return
+    endRun()
     const by = index - middleOf(place)
     if (by === 0) return
     press++
+    replaceBy(index)
+    original.look(photo)
+    strip.go(index, true)
+    arrange(by > 0 ? 1 : -1)
+    settle()
+    look()
+    if (photo) writer.put(photo)
+    say()
+  }
+
+  /** Has another photo at the place of this one. What is drawn follows. */
+  function replaceBy(index: number) {
+    const by = index - middleOf(place)
     closeup.leave()
     halt()
     offset = 0
@@ -401,14 +435,44 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
     }
     place = { index, isGone: false }
     photo = photoAt(view, index)
-    original.look(photo)
     hasMoved = true
-    strip.go(index, true)
-    arrange(by > 0 ? 1 : -1)
+  }
+
+  /** The strip has another photo in the middle, and does not stay there. */
+  function pass(index: number) {
+    if (phase !== 'open') return
+    const isFirst = !isRunning
+    isRunning = true
+    if (isFirst) {
+      press++
+      pictures.run(false, true)
+    }
+    replaceBy(index)
+    arrange()
+    settle()
+    look()
+    // React is not to run with every photo
+    if (isFirst) say()
+    else sayLater ??= clock.after(sayings, say)
+  }
+
+  /** The strip has come to the photo it stays at. */
+  function arrive() {
+    if (!isRunning) return
+    isRunning = false
+    pictures.arrive()
+    original.look(photo)
+    arrange()
     settle()
     look()
     if (photo) writer.put(photo)
     say()
+  }
+
+  /** Something else is done with the photo that is there: neither a finger on the strip nor a throw goes on. */
+  function endRun() {
+    strip.letGo()
+    arrive()
   }
 
   // Out of the list, and back
@@ -536,8 +600,9 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
     const spot = below.spotOf(index)
     show()
     strip.go(index, false)
-    refreshStrip()
+    // Its pictures come after those of the photo
     arrange()
+    refreshStrip()
     settle()
     look()
     const { month, id } = photo
@@ -578,8 +643,8 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
       place = { index: found.index, isGone: false }
       photo = photoAt(view, found.index)
       strip.go(found.index, false)
-      refreshStrip()
       arrange()
+      refreshStrip()
       settle()
       look()
     } else if (found === 'unread' && list) {
@@ -594,6 +659,8 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   /** isAsked is when it was asked for here, and not by the URL. isShown is when nothing is to move. */
   function leave({ isAsked, isShown }: { isAsked: boolean; isShown: boolean }) {
     const hasPlace = phase !== 'waiting'
+    strip.letGo()
+    isRunning = false
     phase = 'closing'
     press++
     target = undefined
@@ -671,12 +738,17 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
 
   function clear() {
     press++
+    // While there is still a photo that a finger on it can be at
+    strip.letGo()
     closeup.look(undefined)
     closeup.dropGone()
     original.look(undefined)
     land()
     unpull()
     isBare = false
+    isRunning = false
+    sayLater?.()
+    sayLater = undefined
     mark()
     pictures.stop()
     writer.drop()
@@ -721,10 +793,10 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
   function refresh() {
     const known = photo
     if (!place.isGone) photo = photoAt(view, place.index) ?? photo
-    if (phase === 'open') original.look(photo)
+    if (phase === 'open' && !isRunning) original.look(photo)
     refreshStrip()
     arrange()
-    if (!known && photo && phase === 'open') writer.put(photo)
+    if (!known && photo && phase === 'open' && !isRunning) writer.put(photo)
   }
 
   function onPage() {
@@ -732,6 +804,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
       read()
       return sharpen()
     }
+    endRun()
     // A phone stops them anyway, and they are asked for anew
     pictures.stop()
     // It throws away a page that takes much memory, and sooner one that nobody sees
@@ -787,8 +860,10 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
    */
   function pinched({ byTouch, ...middle }: Middle) {
     if (phase === 'opening') opened()
+    if (phase !== 'open') return
+    endRun()
     const slide = slides.get(n)
-    if (phase !== 'open' || !slide) return
+    if (!slide) return
     if (byTouch ? isSpoiled || strip.isHeld() : !closeup.isZoomed() && !isBare && strip.has(middle)) {
       isSpoiled = byTouch
       letGo?.()
@@ -833,6 +908,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
     if (phase === 'opening') opened()
     if (phase !== 'open') return
     press++
+    endRun()
     letGo?.()
     if (isPulled) putBack()
     settle()
@@ -877,6 +953,7 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
           if (phase !== 'open') return
           isSpoiled = strip.isHeld()
           if (isSpoiled) return
+          endRun()
           if (isPulled) putBack()
           halt()
           isStopping = closeup.touch()

@@ -18,7 +18,7 @@ export default defineConfig({
     ['ja-JP', 'en-US'].map((locale) => ({
       name: `${name}-${locale.slice(0, 2)}`,
       use: { ...device, locale },
-      testIgnore: locale === 'ja-JP' ? ['choose.spec.ts', 'cover.spec.ts', 'grid.spec.ts', 'pinch.spec.ts', 'pinch-large.spec.ts', 'video-ends.spec.ts', 'video-fails.spec.ts', 'video-hand.spec.ts', 'viewer-close.spec.ts', 'viewer-list.spec.ts', 'viewer-move.spec.ts', 'viewer-pull.spec.ts', 'viewer-strip.spec.ts', 'viewer-track.spec.ts', 'viewer-original.spec.ts', 'viewer-zoom.spec.ts', 'zoom.spec.ts'] : [],
+      testIgnore: locale === 'ja-JP' ? ['choose.spec.ts', 'cover.spec.ts', 'grid.spec.ts', 'pinch.spec.ts', 'pinch-large.spec.ts', 'video-ends.spec.ts', 'video-fails.spec.ts', 'video-hand.spec.ts', 'viewer-close.spec.ts', 'viewer-list.spec.ts', 'viewer-move.spec.ts', 'viewer-pull.spec.ts', 'viewer-strip.spec.ts', 'viewer-strip-large.spec.ts', 'viewer-track.spec.ts', 'viewer-original.spec.ts', 'viewer-zoom.spec.ts', 'zoom.spec.ts'] : [],
     })),
   ),
 })

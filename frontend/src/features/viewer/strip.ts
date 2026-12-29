@@ -3,7 +3,7 @@ import type { Clock } from '@/grid/queue'
 import { averageColor } from '@/lib/thumbhash'
 import { monthAt, type PhotoView } from '@/photos'
 import { watchHand, type Point } from './hand'
-import { indexAt, nearer, paces, pitch, placeOf, sizes } from './pitch'
+import { goalOf, held, indexAt, nearer, paces, pitch, placeOf, sizes } from './pitch'
 import styles from './Viewer.module.css'
 
 // The photos before and after the one that is looked at, small, in a strip
@@ -15,6 +15,10 @@ import styles from './Viewer.module.css'
 const beyond = 3
 /** The photos lie at places counted from one that is no further than this: far from it, browsers have no parts of a pixel. */
 const far = 200
+/** Faster than this many of its widths in a second, the photos are not worth reading. */
+const fastest = 2
+/** A frame counts as no shorter than this, in milliseconds. */
+const shortest = 8
 /** How much of a frame may go into pictures that are drawn anew, in milliseconds. */
 const drawing = 4
 
@@ -23,12 +27,22 @@ type On = {
   take(): boolean
   /** A photo was pressed, which is not the one in the middle. */
   press(index: number): void
+  /** A finger has brought another photo to the middle, or its throw has. */
+  pass(index: number): void
+  /**
+   * It has moved since it brought the first one there. isRushing is when the
+   * photos cannot be told apart any more, and isOther when another one is in
+   * the middle now.
+   */
+  run(isRushing: boolean, isOther: boolean): void
+  /** No other photo comes to the middle by itself. */
+  arrive(): void
   /** Other photos are in it, whose pictures may be missing. */
   changed(): void
 }
 
 export type Strip = {
-  /** Says where the middle is: at a photo, or between two when the one that is looked at is gone. */
+  /** Has it go to a photo, or between two when the one that is looked at is gone. A finger that is on it has nothing more to say. */
   go(to: number, isMoving: boolean): void
   /** The list is another, and what was in the middle has another place there. */
   shift(to: number): void
@@ -41,7 +55,9 @@ export type Strip = {
   show(url: string, picture: Blob, end: (ok: boolean) => void): () => void
   /** The picture of a photo, if it was read for the strip. */
   pictureOf(index: number): HTMLImageElement | undefined
-  /** Whether a finger is on it, or was when it came down. */
+  /** Has it stay at the photo in the middle. A finger that is on it has nothing more to say. */
+  letGo(): void
+  /** Whether a finger is on it, also one that has nothing more to say. */
   isHeld(): boolean
   /** Whether a point of the screen is on it. */
   has(at: Point): boolean
@@ -129,14 +145,24 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
 
   let isThere = false
   let width = 0
-  /** What is in the middle, and where that goes. */
+  /** What is in the middle, where that goes, and the photo that was said to be there last. */
   let at = 0
   let to = 0
+  let said = 0
+  let pace = paces.step
+  /** The finger that drags it: where it would be with it, past its ends as well, and where it was when that began. */
+  let finger: { wanted: number; from: number } | undefined
+  /** Whether another photo has come to the middle, and more may. */
+  let isRunning = false
+  /** Whether the finger that is down has stopped it. */
+  let isStopping = false
   /** The photo that places are counted from. */
   let base = 0
   let photos = new Map<number, Small>()
   let frame: number | undefined
   let last = 0
+  /** When it was drawn at another place last. */
+  let movedAt = 0
   let copyFrame: number | undefined
   let isTaken = false
   /** The fingers that are down on it, also those that no longer count. */
@@ -215,15 +241,83 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
 
   function move(time: number) {
     frame = undefined
-    at = nearer(at, to, Math.max(0, time - last), paces.step)
+    const ms = Math.max(0, time - last)
     last = time
+    const before = at
+    at = finger ? held(finger.wanted, countNow()) : nearer(at, to, ms, pace)
     draw()
-    if (at !== to) frame = requestAnimationFrame(move)
+    if (at !== before) {
+      // A finger is told of between two frames, so last does not say for how long it went
+      const took = Math.max(shortest, time - movedAt)
+      movedAt = time
+      pass((Math.abs(at - before) * pitch) / took > (fastest * width) / 1000)
+    }
+    if (!finger && at !== to) setOff(time)
   }
 
-  function setOff() {
+  /** Tells of the photo that has come to the middle, unless it only goes to where it was told to. */
+  function pass(isRushing: boolean) {
+    if (!finger && pace !== paces.throw) return
+    const index = Math.min(countNow() - 1, Math.max(0, Math.round(at)))
+    if (index !== said) {
+      isRunning = true
+      said = index
+      on.run(isRushing, true)
+      on.pass(index)
+    } else if (isRunning) on.run(isRushing, false)
+    // What is left is less than half a photo
+    if (!finger && index === to) land()
+  }
+
+  function land() {
+    pace = paces.step
+    if (!isRunning) return
+    isRunning = false
+    on.arrive()
+  }
+
+  /** The finger is up. speed is that of it, in pixels a millisecond. */
+  function release(speed: number) {
+    const isStill = stillness.matches
+    if (finger) at = held(finger.wanted, countNow())
+    to = goalOf(at, isStill ? 0 : speed, countNow())
+    // The photos it has gone by with the finger may not have been told of yet
+    pace = paces.throw
+    finger = undefined
+    if (isStill) at = to
+    draw()
+    pass(false)
+    if (at !== to) setOff()
+  }
+
+  /** Whether it goes on by itself, also before the first photo has come to the middle. */
+  const isThrown = () => pace === paces.throw && at !== to
+
+  /** Has it go to the photo that is in the middle. */
+  function letGo() {
+    isTaken = false
+    if (!finger && !isRunning && !isStopping && !isThrown()) return
+    if (finger) {
+      // It may have moved since the last frame
+      at = held(finger.wanted, countNow())
+      draw()
+      pass(false)
+    }
+    finger = undefined
+    isStopping = false
+    isRunning = false
+    pace = paces.step
+    to = said
+    if (stillness.matches || width === 0) {
+      halt()
+      at = to
+      draw()
+    } else setOff()
+  }
+
+  function setOff(now = performance.now()) {
     if (frame !== undefined) return
-    last = performance.now()
+    last = now
     frame = requestAnimationFrame(move)
   }
 
@@ -237,12 +331,16 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
     const isHidden = !isThere || countNow() < 2 || dialog.clientHeight <= sizes.lowest
     // The browser takes the same again for a change as well
     if (element.hidden !== isHidden) element.hidden = isHidden
-    width = element.clientWidth
+    width = isHidden ? 0 : element.clientWidth
     if (width > 0) return draw()
+    letGo()
+    // Of a finger that was on it nobody may tell any more
+    fingers.clear()
     halt()
     at = to
     for (const photo of photos.values()) photo.element.remove()
     photos.clear()
+    on.arrive()
   }
 
   const middle = () => {
@@ -273,32 +371,71 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
     {
       touch() {
         isTaken = on.take()
+        isStopping = isTaken && (isRunning || isThrown())
+        if (isStopping) halt()
       },
-      drag: () => undefined,
+      // Its way does not count: a thumb goes in a curve
+      drag(_way, _from, isLeft) {
+        if (!isTaken || isLeft) return undefined
+        halt()
+        isStopping = false
+        const mine = { wanted: at, from: at }
+        finger = mine
+        return {
+          move({ x }) {
+            mine.wanted = mine.from - x / pitch
+            if (finger === mine) setOff()
+          },
+          end({ x }, speed) {
+            mine.wanted = mine.from - x / pitch
+            if (finger === mine) release(speed.x)
+          },
+          cancel() {
+            if (finger === mine) release(0)
+          },
+        }
+      },
       tap({ x }) {
+        if (isStopping) {
+          isStopping = false
+          release(0)
+          return false
+        }
         const index = isTaken ? indexAt(x - middle(), at, countNow()) : undefined
         if (index !== undefined && index !== to) on.press(index)
         // The next press is one of its own, however soon it comes
         return false
       },
       twice: () => {},
-      nothing: () => {},
+      nothing() {
+        if (isStopping) release(0)
+        isStopping = false
+      },
     },
     clock,
   )
 
   return {
     go(next, isMoving) {
-      to = next
+      finger = undefined
+      isTaken = isRunning = isStopping = false
+      pace = paces.step
+      to = said = next
       if (isMoving && width > 0 && !stillness.matches) return setOff()
       halt()
       at = to
       draw()
     },
     shift(next) {
-      at += next - to
-      to = next
+      const by = next - said
+      at += by
+      said = next
+      to = isRunning || finger ? Math.min(countNow() - 1, Math.max(0, Math.round(to + by))) : next
+      if (!finger) return
+      finger.from += by
+      finger.wanted += by
     },
+    letGo,
     refresh(is) {
       isThere = is
       // A photo that is there already keeps its picture

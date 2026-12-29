@@ -40,9 +40,10 @@ export type Pictures = {
   /**
    * The strip runs through the photos, and has moved. Until it stays where it
    * is for a while no large picture is read, and nothing is begun while it
-   * rushes.
+   * rushes. Once it has stayed, it takes another photo in the middle to have
+   * that count again: a finger that rests is never quite still.
    */
-  run(isRushing: boolean): void
+  run(isRushing: boolean, isOther: boolean): void
   /** It has come to a photo. What is needed there is said next. */
   arrive(): void
   /** Gives everything up, until something is needed again. */
@@ -135,10 +136,11 @@ export function createPictures(load: Load, clock: Clock): Pictures {
       }
       ask()
     },
-    run(isRushing) {
-      const isOther = running?.isRushing !== isRushing
+    run(isRushing, isOther) {
+      if (!running && !isOther) return
+      const isChange = running?.isRushing !== isRushing
       running = { movedAt: clock.now(), isRushing, stop: running?.stop ?? watchStrip(staying) }
-      if (isOther) ask()
+      if (isChange) ask()
     },
     arrive,
     stop() {
