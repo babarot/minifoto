@@ -3,7 +3,7 @@ import type { Clock } from '@/grid/queue'
 import { averageColor } from '@/lib/thumbhash'
 import { monthAt, type PhotoView } from '@/photos'
 import { watchHand, type Point } from './hand'
-import { goalOf, held, indexAt, nearer, paces, pitch, placeOf, sizes } from './pitch'
+import { edgeOf, goalOf, held, indexAt, nearer, paces, pitch, placeOf, sizes } from './pitch'
 import styles from './Viewer.module.css'
 
 // The photos before and after the one that is looked at, small, in a strip
@@ -138,9 +138,39 @@ class Small {
   }
 }
 
+/**
+ * The white edge around the photo in the middle, or a part of it between two.
+ * It lies behind the photos and is a little larger, cut as they are.
+ */
+class Edge {
+  readonly element = document.createElement('div')
+  #x = NaN
+  #width = NaN
+  #much = NaN
+
+  constructor() {
+    this.element.className = styles['edge'] ?? ''
+    this.element.style.width = `${sizes.current + 2 * sizes.edge}px`
+    this.element.style.height = `${sizes.height + 2 * sizes.edge}px`
+  }
+
+  /** x is that of its middle, width that of the photo, and much how much of it is seen. */
+  put(x: number, width: number, much: number) {
+    const { style } = this.element
+    if (much !== this.#much) style.opacity = String(much)
+    this.#much = much
+    if (much === 0) return
+    if (x !== this.#x) style.transform = `translateX(${x - sizes.current / 2 - sizes.edge}px)`
+    if (width !== this.#width) style.clipPath = `inset(0 ${(sizes.current - width) / 2}px round ${sizes.round + sizes.edge}px)`
+    this.#x = x
+    this.#width = width
+  }
+}
+
 export function createStrip(element: HTMLElement, dialog: HTMLElement, view: PhotoView, below: Pick<Grid, 'pictureOf'>, on: On, clock: Clock): Strip {
   const all = document.createElement('div')
-  element.append(all)
+  const edges = [new Edge(), new Edge()] as const
+  element.append(...edges.map((edge) => edge.element), all)
   element.style.width = `min(100% - ${2 * sizes.beside}px, ${sizes.widest}px)`
 
   let isThere = false
@@ -213,9 +243,21 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
       // What the whole strip has moved by is no matter of its own
       photo.put(round(place.x - (base - at) * pitch), round(place.width))
     }
+    drawEdges()
     if (!isOther) return
     copyFrame ??= requestAnimationFrame(copy)
     on.changed()
+  }
+
+  /** Has the edge at the one or two photos in the middle. When it is between two because its photo is gone there is none. */
+  function drawEdges() {
+    const isGone = !finger && !Number.isInteger(to)
+    const first = Math.floor(Math.min(countNow() - 1, Math.max(0, at)))
+    for (const index of [first, first + 1]) {
+      const { x, width: wide } = placeOf(index - at)
+      // Each edge stays with its photo while that goes by
+      edges[index % 2 === 0 ? 0 : 1].put(round(x), round(wide), isGone ? 0 : round(edgeOf(index, at, countNow())))
+    }
   }
 
   /** The same place comes out as the same number, whatever it was counted from. */
@@ -473,6 +515,7 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
       listening.abort()
       stopHand()
       all.remove()
+      for (const edge of edges) edge.element.remove()
       element.hidden = true
     },
   }

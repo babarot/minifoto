@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { goalOf, held, indexAt, nearer, pitch, placeOf, sizes } from './pitch'
+import { edgeOf, goalOf, held, indexAt, nearer, pitch, placeOf, sizes } from './pitch'
 
 test('the photo in the middle is wider, with more space around it, and the others are as far apart as each other', () => {
   expect(placeOf(0)).toEqual({ x: 0, width: sizes.current })
@@ -17,6 +17,20 @@ test('between two photos the width goes over from one to the other, and none lie
     expect(a.width + b.width).toBeCloseTo(sizes.photo + sizes.current)
     expect(b.x - b.width / 2 - (a.x + a.width / 2)).toBeGreaterThanOrEqual(sizes.gap)
   }
+})
+
+test('the edge goes over from one photo to the next, lies over none, and stays at the last one', () => {
+  for (let at = 7; at < 8; at += 0.05) {
+    expect(edgeOf(7, at, 15) + edgeOf(8, at, 15)).toBeCloseTo(1)
+    for (const index of [6, 9]) expect(edgeOf(index, at, 15)).toBeCloseTo(0)
+    for (const index of [7, 8]) {
+      const [before, one, after] = [-1, 0, 1].map((by) => placeOf(index + by - at)).map(({ x, width }) => ({ left: x - width / 2, right: x + width / 2 }))
+      expect((one?.left ?? 0) - (before?.right ?? 0)).toBeGreaterThanOrEqual(sizes.edge)
+      expect((after?.left ?? 0) - (one?.right ?? 0)).toBeGreaterThanOrEqual(sizes.edge)
+    }
+  }
+  expect(edgeOf(0, -0.6, 15)).toBe(1)
+  expect(edgeOf(14, 14.6, 15)).toBe(1)
 })
 
 test('a press is for the photo that is seen there, also on its way', () => {

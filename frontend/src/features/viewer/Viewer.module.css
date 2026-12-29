@@ -158,6 +158,13 @@
   left: 50%;
 }
 
+.edge {
+  translate: 0 -50%;
+  background: var(--color-mark);
+  opacity: 0;
+  pointer-events: none;
+}
+
 .small {
   position: absolute;
   transform-origin: 0 0;

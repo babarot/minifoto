@@ -4,7 +4,7 @@ import { add, change, comeBack, leaveNone, leaveOne } from './change'
 import { expect, leaveOut, test } from './fixture'
 import { ready, region } from './library'
 import { named } from './named'
-import { agree, centers, pitch, smalls, spotOf, strip } from './strip'
+import { agree, centers, edges, pitch, smalls, spotOf, strip } from './strip'
 import { goesOn, openVideo, show, video } from './video'
 import { drag, focused, inURL, isClosed, large, middle, openList, openPhoto, rest, shows, viewer } from './viewer'
 
@@ -27,6 +27,30 @@ test('the photo that is looked at is in the middle, and the strip goes along wit
   await isClosed(page)
   await openPhoto(page, 1)
   await centers(page, photos[1])
+})
+
+test('the one in the middle has a white edge, which goes along with the photos', async ({ page }) => {
+  const photos = await openList(page)
+  await openPhoto(page, 2)
+  await centers(page, photos[2])
+  await settled(page)
+  const whole = [{ much: 1, free: [2, 2, 2, 2] }]
+  expect(await edges(page)).toEqual(whole)
+  const [x, y] = await spotOf(page, 0)
+  await play(page, go([x, y], [x - 2.25 * pitch, y]))
+  // Between two photos each has its part of it
+  await expect.poll(() => edges(page)).toEqual([
+    { much: 0.75, free: [2, 2, 2, 2] },
+    { much: 0.25, free: [2, 2, 2, 2] },
+  ])
+  // Far past the end the last one still has it
+  await play(page, [{ finger: 1, at: [x + 7 * pitch, y], does: 'move' }])
+  await expect.poll(() => edges(page)).toEqual(whole)
+  await play(page, [{ finger: 1, at: [x + 7 * pitch, y], does: 'up', after: 200 }])
+  await centers(page, photos[0])
+  expect(await edges(page)).toEqual(whole)
+  // It is nothing that could be pressed
+  expect(await strip(page).evaluate((e) => [...e.children].map((one) => getComputedStyle(one).pointerEvents).slice(0, -1))).toEqual(['none', 'none'])
 })
 
 test('a photo that is pressed is gone to, and one step back is still the list', async ({ page }) => {
@@ -236,10 +260,12 @@ test('when the photo is gone the strip has a place for none in the middle, and t
   await expect(page.locator('[role=region]')).toHaveAttribute('aria-label', words.photoCount(420))
   // The first one is half a photo further on
   await expect.poll(async () => Math.round((await smalls(page))[0]?.x ?? 0)).toBe(19)
+  expect(await edges(page)).toEqual([])
   const [x, y] = await spotOf(page, 0)
   await page.mouse.click(x + 19, y)
   await expect.poll(() => inURL(page)).not.toContain('ffffffff-')
   await expect.poll(async () => Math.round((await smalls(page))[0]?.x ?? 1)).toBe(0)
+  await expect.poll(() => edges(page)).toEqual([{ much: 1, free: [2, 2, 2, 2] }])
   leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
 })
 

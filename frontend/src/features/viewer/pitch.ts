@@ -12,6 +12,8 @@ export const sizes = {
   gap: 2,
   around: 8,
   round: 3,
+  /** How wide the edge around the one in the middle is. */
+  edge: 2,
   /** How wide the strip gets, and what is left free beside it, where a phone has its own way back. */
   widest: 720,
   beside: 24,
@@ -43,6 +45,13 @@ export function placeOf(by: number): { x: number; width: number } {
   const near = between(-1, by, 1)
   return { x: by * pitch + near * aside, width: sizes.photo + (sizes.current - sizes.photo) * (1 - Math.abs(near)) }
 }
+
+/**
+ * How much of the edge a photo has, from 0 to 1. Between two photos each has
+ * its part, and both together all of it, so that it does not flicker however
+ * fast they go by. Past an end the last one keeps it.
+ */
+export const edgeOf = (index: number, at: number, count: number) => Math.max(0, 1 - Math.abs(index - between(0, at, count - 1)))
 
 /** Which photo is so far from the middle, if there is one. */
 export function indexAt(x: number, at: number, count: number): number | undefined {

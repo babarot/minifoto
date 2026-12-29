@@ -17,13 +17,38 @@ type Small = { color: string; x: number; width: number; /** Whether its picture 
 export const smalls = (page: Page): Promise<Small[]> =>
   strip(page).evaluate((e) => {
     const { left, width: all } = e.getBoundingClientRect()
-    return [...(e.firstElementChild?.children ?? [])]
+    return [...(e.lastElementChild?.children ?? [])]
       .map((one) => {
         const box = one.getBoundingClientRect()
         const cut = Number(/inset\(0(?:px)? ([\d.]+)px/.exec((one as HTMLElement).style.clipPath)?.[1] ?? 0)
         return { color: (one as HTMLElement).style.backgroundColor, x: box.left + box.width / 2 - left - all / 2, width: box.width - 2 * cut, isDrawn: one.childElementCount > 0 }
       })
       .toSorted((a, b) => a.x - b.x)
+  })
+
+/**
+ * The white edges that are seen, from the left: how much of each, and what is
+ * free between it and the photo it is around, which has to be 2 on every side.
+ */
+export const edges = (page: Page) =>
+  strip(page).evaluate((e) => {
+    const seenOf = (one: Element) => {
+      const { left, right, top, bottom } = one.getBoundingClientRect()
+      const cut = Number(/inset\(0(?:px)? ([\d.]+)px/.exec((one as HTMLElement).style.clipPath)?.[1] ?? 0)
+      return { left: left + cut, right: right - cut, top, bottom }
+    }
+    const all = [...e.children]
+    const photos = [...(all.pop()?.children ?? [])].map(seenOf)
+    return all
+      .map((one) => ({ ...seenOf(one), much: Number(getComputedStyle(one).opacity) }))
+      .filter(({ much }) => much > 0)
+      .toSorted((a, b) => a.left - b.left)
+      .map((one) => {
+        const middle = (one.left + one.right) / 2
+        const near = photos.toSorted((a, b) => Math.abs((a.left + a.right) / 2 - middle) - Math.abs((b.left + b.right) / 2 - middle))[0] ?? new DOMRect()
+        const free = [near.left - one.left, one.right - near.right, near.top - one.top, one.bottom - near.bottom]
+        return { much: one.much, free: free.map((by) => Math.round(by * 10) / 10) }
+      })
   })
 
 /** Waits until a photo is in the middle, and the strip rests there. */
