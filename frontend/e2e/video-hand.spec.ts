@@ -200,6 +200,8 @@ test('gone on to from a zoomed photo, a video plays in its place with its button
   await page.keyboard.press('ArrowLeft')
   await shows(page, photos[at])
   await goesOn(page)
+  // It may play before the row is there
+  await rest(page)
   expect(await isBare(page)).toBe(false)
   expect((await seen(page)).scale).toBeCloseTo(1)
   const [film, frame] = await video(page).evaluate((e) => [e, e.parentElement as Element].map((one) => JSON.stringify(one.getBoundingClientRect())))
