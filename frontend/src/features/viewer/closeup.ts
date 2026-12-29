@@ -224,7 +224,8 @@ export function createCloseup(dialog: HTMLElement, around: Around) {
     },
     /** A finger is there. It tells whether that has stopped it on its way. */
     touch(): boolean {
-      if (!moving || !isZoomed() || !slide) return false
+      // The browser tells of the end of a motion a little after it, and nothing is stopped by then
+      if (!moving || moving.playState === 'finished' || !isZoomed() || !slide) return false
       put(seenIn(slide))
       return true
     },

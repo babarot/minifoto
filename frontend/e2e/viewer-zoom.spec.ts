@@ -134,6 +134,31 @@ test('pinched while it still comes out of the list, it is zoomed', async ({ page
   expect(await isBare(page)).toBe(true)
 })
 
+test('a press counts as soon as nothing moves, though a busy browser tells of that later', async ({ page }) => {
+  await page.addInitScript(() => {
+    const own = Object.getOwnPropertyDescriptor(Animation.prototype, 'onfinish')
+    Object.defineProperty(Animation.prototype, 'onfinish', {
+      configurable: true,
+      set(run: ((event: Event) => void) | null) {
+        own?.set?.call(this, run && ((event: Event) => setTimeout(() => run.call(this, event), 1000)))
+      },
+    })
+  })
+  await openOf(page, 'image/jpeg')
+  await settled(page)
+  await play(page, twoPresses(centerOf(page)))
+  // Pressed in the same moment in which it has come to rest
+  await expect
+    .poll(async () => {
+      if (!(await viewer(page).evaluate((e) => e.getAnimations({ subtree: true }).every((one) => one instanceof CSSTransition)))) return 'it moves'
+      await play(page, press(centerOf(page)))
+      return (await isBare(page)) ? 'hidden' : 'shown'
+    })
+    .not.toBe('it moves')
+  expect(await isBare(page)).toBe(false)
+  expect((await seen(page)).scale).toBeGreaterThan(2)
+})
+
 test('two presses that are none of a pair each count, though one soon follows the other', async ({ page }) => {
   await openClose(page)
   await settled(page)
