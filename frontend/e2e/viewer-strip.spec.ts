@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { centerOf, drawn, go, isBare, play, press, seen, settled, spread, twoPresses, zoomBy } from './closeup'
-import { add, change, comeBack, leaveNone, leaveOne } from './change'
+import { add, change, comeBack, leaveFirst, leaveNone } from './change'
 import { expect, leaveOut, test } from './fixture'
 import { ready, region } from './library'
 import { named } from './named'
@@ -292,14 +292,14 @@ test('when all the others are gone the strip is as well', async ({ page, words }
   await openList(page)
   await openPhoto(page, 0)
   await expect(strip(page)).toBeVisible()
-  await leaveOne(page)
+  await leaveFirst(page, 1)
   await comeBack(page)
   await expect(page.locator('[role=region]')).toHaveAttribute('aria-label', words.photoCount(1))
   await expect(strip(page)).toBeHidden()
 })
 
 test('a photo by itself has no strip', async ({ page, words }) => {
-  await leaveOne(page)
+  await leaveFirst(page, 1)
   await openList(page)
   await openPhoto(page, 0)
   await expect(viewer(page).getByRole('button', { name: words.save })).toBeVisible()
@@ -704,7 +704,7 @@ test('photos that come while it is dragged leave the finger at its own', async (
 
 for (const [what, leave] of [
   ['all photos go', leaveNone],
-  ['it goes, and all others but one', leaveOne],
+  ['it goes, and all others but one', (page: Page) => leaveFirst(page, 1)],
 ] as const) {
   test(`when ${what} while it is dragged, the one that was there stays as long as it is looked at`, async ({ page }) => {
     const photos = await openList(page)
@@ -764,7 +764,7 @@ test('when the photo goes from the list right after a throw, it stays, and can b
     { finger: 1, at: [x - 12, y], does: 'up', after: 0 },
   ])
   await expect(page.locator('[role=region]')).toHaveAttribute('aria-label', words.photoCount(420))
-  // It comes to rest between two photos, where it was
+  // It comes to rest where it was, half a photo before the first one there is now
   await expect.poll(async () => Math.round((await smalls(page))[0]?.x ?? 0)).toBe(19)
   await shows(page, photos[1])
   const saved = page.waitForRequest(/\/ffffffff-[^/]+\/download/)
@@ -774,6 +774,51 @@ test('when the photo goes from the list right after a throw, it stays, and can b
   await page.keyboard.press('ArrowRight')
   await shows(page, photos[2])
   await centers(page, photos[2])
+})
+
+test('thrown to a photo that goes meanwhile, it comes to the last there is, which can be saved', async ({ page, words }) => {
+  const photos = await openList(page)
+  await openPhoto(page, 0)
+  await centers(page, photos[0])
+  await settled(page)
+  const before = await inURL(page)
+  await leaveFirst(page, 6)
+  let come = () => {}
+  const comes = new Promise<void>((done) => (come = done))
+  await page.route('**/api/view/library', async (route) => {
+    await comes
+    await route.fallback()
+  })
+  await comeBack(page)
+  // The strip stands still on its way until the list is there
+  await page.evaluate(() => {
+    const own = window.requestAnimationFrame.bind(window)
+    const waiting: FrameRequestCallback[] = []
+    window.requestAnimationFrame = (run) => waiting.push(run)
+    const goOn = () => {
+      window.requestAnimationFrame = own
+      for (const run of waiting) own(run)
+    }
+    Object.assign(window, { goOn })
+  })
+  const [x, y] = await spotOf(page, 0)
+  // To about the tenth photo
+  await play(page, [
+    { finger: 1, at: [x, y], does: 'down', after: 600 },
+    ...[14, 28, 42, 56].map((by) => ({ finger: 1, at: [x - by, y] as [number, number], does: 'move' as const, after: 20 })),
+    { finger: 1, at: [x - 56, y], does: 'up', after: 0 },
+  ])
+  await expect.poll(async () => (await middle(page)).color).toBe(photos[2]?.color)
+  come()
+  await expect(page.locator('[role=region]')).toHaveAttribute('aria-label', words.photoCount(6))
+  await page.evaluate(() => (window as unknown as { goOn(): void }).goOn())
+  await centers(page, photos[5])
+  // Until it has come to the photo nothing is said of it
+  await expect.poll(() => inURL(page)).not.toBe(before)
+  await shows(page, photos[5])
+  const saved = page.waitForRequest(/\/download$/)
+  await viewer(page).getByRole('button', { name: words.save, exact: true }).click()
+  await saved
 })
 
 test('a video goes on when the strip is only touched, and begins once the strip has come to it', async ({ page, words }) => {

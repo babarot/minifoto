@@ -483,6 +483,8 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
     letGo,
     refresh(is) {
       isThere = is
+      // Where it was thrown to may be gone, also when no photo before it is
+      if (isThrown()) to = Math.min(to, Math.max(0, countNow() - 1))
       // A photo that is there already keeps its picture
       const known = new Map([...photos.values()].flatMap((photo) => (photo.url === undefined ? [] : [[photo.url, photo] as const])))
       const old = photos
