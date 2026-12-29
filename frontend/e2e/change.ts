@@ -40,6 +40,14 @@ export async function add(page: Page, count: number) {
   await change(page, count)
 }
 
+/** Has the server answer with a list that has no photos any more. */
+export const leaveNone = (page: Page) =>
+  page.route('**/api/view/library', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as Skeleton
+    await route.fulfill({ response, json: { ...body, months: [] } })
+  })
+
 /** Has the server answer with a list of one photo, the latest there is. */
 export async function leaveOne(page: Page) {
   const version = '1'.repeat(32)

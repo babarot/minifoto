@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { centerOf, go, isBare, play, press, seen, settled, spread, twoPresses, zoomBy } from './closeup'
-import { add, change, comeBack, leaveOne } from './change'
+import { add, change, comeBack, leaveNone, leaveOne } from './change'
 import { expect, leaveOut, test } from './fixture'
 import { ready, region } from './library'
 import { named } from './named'
@@ -664,6 +664,30 @@ test('photos that come while it is dragged leave the finger at its own', async (
   ])
   await shows(page, photos[7])
   await centers(page, photos[7])
+})
+
+test('when all photos go while it is dragged, the one that was there stays as long as it is looked at', async ({ page }) => {
+  const photos = await openList(page)
+  await openPhoto(page, 2)
+  await centers(page, photos[2])
+  await settled(page)
+  await leaveNone(page)
+  let come = () => {}
+  const held = new Promise<void>((done) => (come = done))
+  await page.route('**/api/view/library', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await comeBack(page)
+  const [x, y] = await spotOf(page, 0)
+  await play(page, go([x, y], [x - 3 * pitch, y]))
+  await expect.poll(async () => (await middle(page)).color).toBe(photos[5]?.color)
+  come()
+  await expect(strip(page)).toBeHidden()
+  await play(page, [{ finger: 1, at: [x - 5 * pitch, y], does: 'move' }, { finger: 1, at: [x - 5 * pitch, y], does: 'up' }])
+  await shows(page, photos[5])
+  await page.keyboard.press('Escape')
+  await expect(viewer(page)).toHaveCount(0)
 })
 
 test('a video goes on when the strip is only touched, and begins once the strip has come to it', async ({ page, words }) => {

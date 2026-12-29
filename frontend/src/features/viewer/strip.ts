@@ -257,7 +257,8 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
 
   /** Tells of the photo that has come to the middle, unless it only goes to where it was told to. */
   function pass(isRushing: boolean) {
-    if (!finger && pace !== paces.throw) return
+    // When all photos are gone the one that was there stays
+    if (countNow() === 0 || (!finger && pace !== paces.throw)) return
     const index = Math.min(countNow() - 1, Math.max(0, Math.round(at)))
     if (index !== said) {
       isRunning = true
