@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { test as base, expect } from '@playwright/test'
 import type { PhotoSet } from '../dev/photos'
+import type { Skeleton } from '../src/api/gen/server'
 import type { Messages } from '../src/messages/en'
 import { pickLanguage, wordsOf } from '../src/messages/pick'
 
@@ -43,7 +44,13 @@ export const test = base.extend<{ problems: string[]; words: Messages }, { photo
           throw new Error('e2eserver ended before it was ready')
         }),
       ])) as [string]
-      await provide((JSON.parse(line) as { url: string }).url)
+      const { url } = JSON.parse(line) as { url: string }
+      // A page that asks before the server has read its photos asks again only seconds later
+      const isReady = async () => ((await (await fetch(`${url}api/view/library`)).json()) as Skeleton).ready
+      for (const end = Date.now() + 20_000; !(await isReady()); await new Promise((done) => setTimeout(done, 50))) {
+        if (Date.now() > end) throw new Error('e2eserver did not read its photos')
+      }
+      await provide(url)
       const exited = once(child, 'exit')
       child.stdin.end()
       await exited

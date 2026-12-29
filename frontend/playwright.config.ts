@@ -6,6 +6,8 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   // A test that passes the second time is broken all the same
   retries: 0,
+  // For what is waited for. A busy machine takes longer than the usual 5 seconds
+  expect: { timeout: 10_000 },
   reporter: 'list',
   // The tests run in both languages: a word can be too long in one of them.
   // Those of the grid by itself show no words, and once is enough

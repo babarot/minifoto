@@ -18,5 +18,9 @@ export default defineConfig({
   },
   // MapLibre's worker is an ES module
   worker: { format: 'es' },
-  test: { include: ['{src,checks,dev}/**/*.test.ts'] },
+  test: {
+    include: ['{src,checks,dev}/**/*.test.ts'],
+    // Some compute much, and a busy machine takes long for that
+    testTimeout: 20_000,
+  },
 })

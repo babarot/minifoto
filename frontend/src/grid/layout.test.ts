@@ -91,12 +91,16 @@ test('the gap stays 2 px where two edges would be rounded apart', () => {
 })
 
 test('squares in their own shape are as many in a row as there are columns', () => {
+  const months = [month('2041-06', [[20, 40]])]
+  const wrongs: string[] = []
   for (let width = 320; width < 2600; width += 7) {
     for (const columns of stepsFor(width).slice(1)) {
-      const all = boxes([month('2041-06', [[20, 40]])], { shape: 'ratio', width, columns })
-      expect(all.filter((b) => b.y === 80).length, `${columns} columns in ${width} px`).toBe(columns)
+      const all = boxes(months, { shape: 'ratio', width, columns })
+      const count = all.filter((b) => b.y === 80).length
+      if (count !== columns) wrongs.push(`${count} in a row for ${columns} columns in ${width} px`)
     }
   }
+  expect(wrongs).toEqual([])
 })
 
 /** What is wrong with how a list is laid out, by going through all of it. */
@@ -187,7 +191,9 @@ test('one photo decides whether the list is too high', () => {
 })
 
 test('the last step is used however high the list gets', () => {
-  const l = layout([month('2041-06', [[1, 7_000_000]])], { ...options, columns: 1 })
+  // The same month again and again: to make so many photos takes much longer than to lay them out
+  const l = layout(Array<Month>(10).fill(month('2041-06', [[1, 700_000]])), { ...options, columns: 1 })
+  expect(l.count).toBe(7_000_000)
   expect(l.columns).toBe(9)
   expect(l.height).toBeGreaterThan(maxHeight)
 })
