@@ -134,16 +134,10 @@ test('pinched while it still comes out of the list, it is zoomed', async ({ page
   expect(await isBare(page)).toBe(true)
 })
 
-/** Has the page told of the end of a motion a second after it, as a busy browser tells of it a little later. */
-const tellLate = (page: Page) =>
-  page.addInitScript(() => {
-    const own = Object.getOwnPropertyDescriptor(Animation.prototype, 'onfinish')
-    Object.defineProperty(Animation.prototype, 'onfinish', {
-      configurable: true,
-      set(run: ((event: Event) => void) | null) {
-        own?.set?.call(this, run && ((event: Event) => setTimeout(() => run.call(this, event), 1000)))
-      },
-    })
+/** Has the page not told of the end of a motion from now on, as a busy browser tells of it later. */
+const tellNoEnd = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(Animation.prototype, 'onfinish', { configurable: true, set() {} })
   })
 
 /** Presses in the moment in which the photo has come to rest. */
@@ -154,9 +148,9 @@ const pressAtRest = (page: Page) =>
   }).toPass()
 
 test('a press counts as soon as a zoomed photo is at rest, though the page is told of that later', async ({ page }) => {
-  await tellLate(page)
   await openOf(page, 'image/jpeg')
   await settled(page)
+  await tellNoEnd(page)
   await play(page, twoPresses(centerOf(page)))
   await pressAtRest(page)
   expect(await isBare(page)).toBe(false)
@@ -164,9 +158,9 @@ test('a press counts as soon as a zoomed photo is at rest, though the page is to
 })
 
 test('so it does after another photo was gone to, on a screen that is no whole number of pixels wide', async ({ page }) => {
-  await tellLate(page)
   const { photos, at } = await openOf(page, 'image/jpeg')
   await settled(page)
+  await tellNoEnd(page)
   await viewer(page).evaluate((e) => {
     e.style.width = `${innerWidth - 0.4}px`
   })

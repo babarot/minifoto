@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { CDPSession, Page } from '@playwright/test'
 import { centerOf, infoOf, isBare, lift, openOf, play, press, seen, spread, taken, twoPresses } from './closeup'
 import { expect, leaveOut, test } from './fixture'
 import { Fingers } from './pinch'
@@ -182,6 +182,10 @@ for (const [what, away] of [
   })
 }
 
+/** Has a file take longer to come than a test may, or as long as it does again. Its answer begins as ever. */
+const slowDown = (cdp: CDPSession, is: boolean) =>
+  cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: is ? 5_000 : -1, uploadThroughput: -1 })
+
 test('it is given up as well when its answer has begun', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium can have a slow connection')
   const ended: string[] = []
@@ -202,8 +206,7 @@ test('it is given up as well when its answer has begun', async ({ page, context,
   cdp.on('Network.loadingFinished', ({ requestId }) => {
     if (requestId === id) ended.push('read')
   })
-  // The whole of it would take longer than the test may
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 5_000, uploadThroughput: -1 })
+  await slowDown(cdp, true)
   await zoom(page)
   await hasBegun
   expect(ended).toEqual([])
@@ -240,15 +243,26 @@ async function pressSave(page: Page, name: string) {
   await save.click()
 }
 
-test('a zoomed photo is saved while its file is still read to be shown, which goes on', async ({ page, words }) => {
+test('a zoomed photo is saved while its file is still read to be shown, which goes on', async ({ page, context, words, browserName }) => {
   const go = await holdEnds(page)
   const { read } = await openSharp(page)
+  // Only Chromium can have a slow connection as well, on which the file itself is still on its way
+  const cdp = browserName === 'chromium' ? await context.newCDPSession(page) : undefined
+  if (cdp) await slowDown(cdp, true)
+  let isOnItsWay = true
+  void hasCome(page).then(() => (isOnItsWay = false))
+  const begun = page.waitForResponse(files)
   await zoom(page)
-  await expect.poll(() => read.length).toBe(1)
+  await begun
   const { scale } = await seen(page)
-  const saved = page.waitForEvent('download')
+  const saving = page.waitForEvent('download')
   await pressSave(page, words.save)
-  expect(await (await saved).failure()).toBeNull()
+  const saved = await saving
+  if (cdp) {
+    expect(isOnItsWay).toBe(true)
+    await slowDown(cdp, false)
+  }
+  expect(await saved.failure()).toBeNull()
   expect((await seen(page)).scale).toBeCloseTo(scale)
   expect(await longest(page)).toBe(large)
   await go()
@@ -261,8 +275,9 @@ test('it is saved as well when the one to be shown is given up meanwhile', async
   let go = () => {}
   const isLetGo = new Promise<void>((done) => (go = done))
   await page.route('**/api/photo/*/download', async (route) => {
+    // The page asks whether there is a file, and waits ten seconds for that. A slow server is not to take them
     await isLetGo
-    await route.continue()
+    await route.fulfill()
   })
   const { read } = await openSharp(page)
   await zoom(page)
