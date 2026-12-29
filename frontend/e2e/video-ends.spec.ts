@@ -64,7 +64,9 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       await page.keyboard.press('ArrowRight')
       await shows(page, photos[at + 1])
       await expect(page.locator('video')).toHaveCount(0)
-      expect(await kept?.evaluate((e) => [(e as HTMLVideoElement).paused, e.hasAttribute('src'), (e as HTMLVideoElement).networkState])).toEqual([true, false, 0])
+      expect(await kept?.evaluate((e) => [(e as HTMLVideoElement).paused, e.hasAttribute('src')])).toEqual([true, false])
+      // The browser looks for another source first, and a little later has none
+      await expect.poll(() => kept?.evaluate((e) => (e as HTMLVideoElement).networkState)).toBe(0)
     })
   })
 }

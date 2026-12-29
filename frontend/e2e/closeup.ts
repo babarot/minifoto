@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect } from './fixture'
 import { region } from './library'
-import { isOpen, openList, rest, viewer } from './viewer'
+import { isOpen, middle, openList, rest, viewer } from './viewer'
 
 // What the tests of a zoomed photo share.
 
@@ -161,7 +161,10 @@ const find = (page: Page, type: string) =>
     throw new Error(`no ${wanted}`)
   }, type)
 
-/** Opens the first photo whose file is of a type, once the page knows its size, which it asks for no video. */
+/** Waits until the photo has a picture. While there is only its blur it is not zoomed, and a pinch or two presses are lost. */
+export const drawn = (page: Page) => expect.poll(async () => (await middle(page)).long).toBeGreaterThan(0)
+
+/** Opens the first photo whose file is of a type, once it can be zoomed and the page knows its size. It asks that for no video. */
 export async function openOf(page: Page, type: string) {
   await noteTaken(page)
   const photos = await openList(page)
@@ -174,7 +177,10 @@ export async function openOf(page: Page, type: string) {
   await isOpen(page)
   for (let i = photos.length - 1; i < at; i++) await page.keyboard.press('ArrowRight')
   await isOpen(page)
-  if (!type.startsWith('video/')) await taken(page, 'info')
+  if (!type.startsWith('video/')) {
+    await drawn(page)
+    await taken(page, 'info')
+  }
   return { photos, at }
 }
 

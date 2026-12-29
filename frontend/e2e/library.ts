@@ -40,10 +40,11 @@ export const seen = (page: Page) =>
     return { lines, name: first?.getAttribute('aria-label') ?? '', top: first?.getBoundingClientRect().top, bottom }
   })
 
-/** Waits until the photos rest: they may move to their places. */
+/** Waits until the photos rest, and are seen there: they may move to their places, and the last of it is drawn a frame later. */
 export const rest = (page: Page) =>
   region(page).evaluate(async (e) => {
     await Promise.allSettled(e.getAnimations({ subtree: true }).map((a) => a.finished))
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
   })
 
 /** Scrolls to about there, so that a row begins right below the header, and gives the first photo of it. */

@@ -119,6 +119,9 @@ test('a finger that only rests while the one on a button moves has pressed nothi
 
 test('pinched while it still comes out of the list, it is zoomed', async ({ page }) => {
   const photos = await openList(page)
+  // With no picture it is not zoomed
+  const picture = region(page).getByRole('button').first().locator('img')
+  await expect.poll(() => picture.evaluateAll((all) => all.some((e) => getComputedStyle(e).opacity === '1'))).toBe(true)
   await region(page).evaluate((list) => {
     // The first that is no video, which has more to be called by
     list.querySelector('button')?.click()

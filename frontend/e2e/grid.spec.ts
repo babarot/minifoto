@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test'
-import { change, comeBack } from './change'
+import { add, comeBack } from './change'
 import { expect, leaveOut, test as base } from './fixture'
 import { openQuiet, putInto, scriptOf, type Script } from './script'
 
@@ -348,12 +348,12 @@ for (const [what, hidden] of [
   ['on the screen', false],
   ['hidden', true],
 ] as const) {
-  test(`the photo being read stays where it is when the list changes, ${what}`, async ({ grid, problems }) => {
+  test(`the photo being read stays where it is when the list changes, ${what}`, async ({ grid }) => {
     await open(grid)
     await scrollTo(grid, 500)
     const before = await settled(grid)
     const [first] = before.filter((p) => p.y >= 0)
-    await change(grid, 3)
+    await add(grid, 3)
     // Those near the screen too, or they are read later and counted
     await expect.poll(async () => (await seen(grid)).every((p) => p.picture)).toBe(true)
     const asked = countPictures(grid)
@@ -370,19 +370,17 @@ for (const [what, hidden] of [
     const kept = await settled(grid)
     expect(kept).toEqual(before)
     expect(asked.filter((url) => !url.includes('ffffffff')).length).toBeLessThan(before.length)
-    leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
   })
 }
 
-test('at the top it stays at the top, where the new photos are', async ({ grid, problems }) => {
+test('at the top it stays at the top, where the new photos are', async ({ grid }) => {
   await open(grid)
   const [first] = await settled(grid)
-  await change(grid, 3)
+  await add(grid, 3)
   await comeBack(grid)
-  await expect.poll(async () => (await seen(grid))[3]?.y).toBeGreaterThan(0)
-  expect(await topOf(grid)).toBe(0)
   await expect.poll(async () => (await seen(grid))[3]?.name).toBe(first?.name)
-  leaveOut(problems, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)')
+  expect((await seen(grid))[3]?.y).toBeGreaterThan(0)
+  expect(await topOf(grid)).toBe(0)
 })
 
 test('days have headings, photos their own shape, and what is read stays', async ({ grid }) => {
@@ -513,6 +511,8 @@ test('hidden to begin with, it starts there once it is shown', async ({ grid }) 
   await grid.evaluate(() => window.grid.close())
   // The list is there already
   await startWith(grid, { index: 90, within: 0, y: 70 }, 'none')
+  // It would have asked by now
+  await show(grid, 'none')
   expect(await grid.evaluate(() => window.asked)).toEqual([])
   await show(grid, 'block')
   await settled(grid)

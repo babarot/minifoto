@@ -86,6 +86,8 @@ test('a video plays, and goes on from another place', async ({ client }) => {
     video.pause()
     video.currentTime = 4
     await until('seeked', () => !video.seeking)
+    // WebKit on Linux still tells of the old place for a moment then
+    for (let turn = 0; turn < 100 && Math.abs(video.currentTime - 4) > 0.04; turn++) await new Promise((done) => setTimeout(done, 20))
     const there = video.currentTime
     await video.play()
     await until('timeupdate', () => video.currentTime !== there)

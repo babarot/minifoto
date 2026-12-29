@@ -81,6 +81,8 @@ test('zoomed, a photo gets all its pixels, in the same place and over what was t
   // Not while the fingers are still at it
   const [x, y] = centerOf(page)
   await play(page, spread([x, y], 60, 180))
+  // Whatever is asked for is asked for by now
+  await page.evaluate(() => fetch('api/status'))
   expect(read).toEqual([])
   await play(page, lift([x - 90, y], [x + 90, y]))
   await rest(page)
@@ -171,6 +173,8 @@ for (const [what, away] of [
     const { read } = await openSharp(page)
     await zoom(page)
     await expect.poll(() => read.length).toBe(1)
+    // One that is given up by itself is told of by now
+    await page.evaluate(() => fetch('api/status'))
     expect(given).toEqual([])
     await away(page)
     await expect.poll(() => given).toEqual(read)

@@ -22,7 +22,7 @@ test('the photos are there by date, each with a name, to the last one', async ({
   await expect(photos.first().locator('img')).toHaveJSProperty('complete', true)
   await expect(list.getByRole('button', { name: new RegExp(`^${words.photo}.*2021`) }).first()).toBeVisible()
   // Only those near the screen are in the page
-  expect(await photos.count()).toBeLessThan(200)
+  expect(await list.getByRole('button').count()).toBeLessThan(200)
 
   await list.focus()
   await page.keyboard.press('End')
@@ -41,8 +41,11 @@ test('a favorite and the length of a video are named and shown', async ({ page, 
     if ((await video.count()) === 0) await list.evaluate((e) => e.scrollBy(0, e.clientHeight))
     await expect(video).toBeAttached({ timeout: 200 })
   }).toPass()
-  const length = /\d+:\d\d/.exec((await video.getAttribute('aria-label')) ?? '')?.[0] ?? 'none'
-  await expect(video.getByText(length, { exact: true })).toBeVisible()
+  // Another one is the first when a month above it comes
+  await expect(async () => {
+    const length = /\d+:\d\d/.exec((await video.getAttribute('aria-label', { timeout: 1000 })) ?? '')?.[0] ?? 'none'
+    await expect(video.getByText(length, { exact: true })).toBeVisible({ timeout: 1000 })
+  }).toPass()
   const favorite = list.getByRole('button', { name: new RegExp(`${words.favorite}$`) }).first()
   await expect(async () => {
     if ((await favorite.count()) === 0) await list.evaluate((e) => e.scrollBy(0, e.clientHeight))

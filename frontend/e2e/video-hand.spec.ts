@@ -1,4 +1,4 @@
-import { centerOf, isBare, play, press, seen, settled, twoPresses, zoomBy } from './closeup'
+import { centerOf, drawn, isBare, play, press, seen, settled, twoPresses, zoomBy } from './closeup'
 import { expect, test } from './fixture'
 import { drag, isClosed, isOpen, rest, shows, viewer } from './viewer'
 import { about, goesOn, openVideo, video } from './video'
@@ -41,10 +41,16 @@ test('once it is paused the slider is where it is, before the browser tells of i
   await goesOn(page)
   const slider = viewer(page).getByRole('slider')
   await expect(slider).toHaveValue('0')
-  await page.keyboard.press(' ')
+  // Both at once, since the browser may set the time right a little later
+  const [at, value] = await viewer(page).evaluate(async (e) => {
+    const [film, bar] = [e.querySelector('video') as HTMLVideoElement, e.querySelector('input') as HTMLInputElement]
+    e.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+    const { currentTime } = film
+    await Promise.resolve()
+    return [currentTime, Number(bar.value)] as const
+  })
+  expect(value).toBeCloseTo(at, 1)
   await expect(viewer(page).getByRole('button', { name: words.play, exact: true })).toBeVisible()
-  const { currentTime } = await about(page)
-  expect(Number(await slider.inputValue())).toBeCloseTo(currentTime, 1)
   // At 0 it would have nowhere to go, and the video would stay where it is
   await slider.focus()
   await page.keyboard.press('Home')
@@ -194,6 +200,7 @@ test('gone on to from a zoomed photo, a video plays in its place with its button
   const { photos, at } = await openVideo(page, words)
   await page.keyboard.press('ArrowRight')
   await shows(page, photos[at + 1])
+  await drawn(page)
   await settled(page)
   await play(page, twoPresses(centerOf(page)))
   await expect.poll(async () => (await seen(page)).scale).toBeGreaterThan(1.5)

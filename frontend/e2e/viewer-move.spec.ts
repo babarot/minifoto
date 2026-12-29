@@ -115,7 +115,7 @@ test('nothing behind it can be reached: no photo by the focus, no other columns 
   expect(await inRow()).toBe(before)
 })
 
-test('without a photo that was gone to far away, the list comes along', async ({ page }) => {
+test('without a photo that was gone to far away, the list comes along', async ({ page, words }) => {
   await openList(page)
   await scrollTo(page, 3000)
   await named(region(page))
@@ -123,7 +123,10 @@ test('without a photo that was gone to far away, the list comes along', async ({
   const at = Math.floor(photos.length / 2)
   await openPhoto(page, at)
   for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowRight')
-  const name = (await viewer(page).getAttribute('aria-label')) ?? ''
+  // It has no name before its month is there
+  const label = () => viewer(page).getAttribute('aria-label')
+  await expect.poll(label).not.toBe(words.photo)
+  const name = (await label()) ?? ''
   await page.keyboard.press('Escape')
   await isClosed(page)
   const found = await page.evaluate(() => {
@@ -138,12 +141,17 @@ test('without a photo that was gone to far away, the list comes along', async ({
 
 test('gone on faster than the months come, the buttons stay and keep the focus', async ({ page, words }) => {
   const asked = new Set<string>()
+  let isHeld = false
   await page.route('**/api/view/library/*', async (route) => {
     // Only the first months are answered
     if (asked.size < 6) asked.add(route.request().url())
     if (asked.has(route.request().url())) await route.fallback()
+    else isHeld = true
   })
   await openList(page)
+  // One that is far away is asked for once all before it are there, so that no
+  // name comes after the photo without one was gone to
+  await expect.poll(() => isHeld).toBe(true)
   await openPhoto(page, 0)
   const next = viewer(page).getByRole('button', { name: words.next })
   await next.focus()

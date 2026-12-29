@@ -37,6 +37,8 @@ test('while it is covered it reads no pictures, does not say what is in sight, a
     Object.assign(view, { look: tellToo })
     window.grid.cover(true)
   })
+  // Those asked for before are told of by now
+  await grid.evaluate(() => fetch('api/status'))
   const asked: string[] = []
   grid.on('request', (request) => {
     if (request.url().includes('/photo/')) asked.push(request.url())

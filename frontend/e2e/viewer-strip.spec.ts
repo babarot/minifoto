@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { centerOf, go, isBare, play, press, seen, settled, spread, twoPresses, zoomBy } from './closeup'
+import { centerOf, drawn, go, isBare, play, press, seen, settled, spread, twoPresses, zoomBy } from './closeup'
 import { add, change, comeBack, leaveNone, leaveOne } from './change'
 import { expect, leaveOut, test } from './fixture'
 import { ready, region } from './library'
@@ -110,6 +110,7 @@ test('hidden with the buttons it takes no press, which brings all of them back',
 test('beside a zoomed photo there is none, also when the buttons are back, and the next one that opens has it', async ({ page, words }) => {
   const photos = await openList(page)
   await openPhoto(page, 2)
+  await drawn(page)
   await settled(page)
   await zoomBy(page, centerOf(page), 80, 200)
   await play(page, press(centerOf(page)))
@@ -120,6 +121,7 @@ test('beside a zoomed photo there is none, also when the buttons are back, and t
   await openPhoto(page, 3)
   await expect(strip(page)).toBeVisible()
   await centers(page, photos[3])
+  await drawn(page)
   await settled(page)
   await zoomBy(page, centerOf(page), 80, 200)
   await play(page, twoPresses(centerOf(page)))
@@ -157,6 +159,7 @@ test('what is done on the strip neither closes the photo nor zooms it, and chang
     expect(await isBare(page)).toBe(false)
   }
   // The photo itself is zoomed as before
+  await drawn(page)
   await play(page, spread(centerOf(page), 80, 200))
   expect(await scale()).not.toBe('')
   await play(page, [
@@ -253,6 +256,7 @@ test('a pinch of a trackpad does nothing while the pointer is on the strip', asy
   await rest(page)
   expect((await seen(page)).scale).toBeCloseTo(1)
   await expect(strip(page)).toBeVisible()
+  await drawn(page)
   await settled(page)
   await pinch(centerOf(page))
   await expect.poll(async () => (await seen(page)).scale).toBeGreaterThan(1.5)
@@ -533,6 +537,8 @@ test('only the photo it stays at is read large, and those beside it once it is l
   await play(page, go([x + 100, y], to))
   await expect.poll(() => asked).toEqual([ids[9]])
   await expect.poll(async () => (await middle(page)).long).toBe(large)
+  // Whatever is asked for is asked for by now
+  await page.evaluate(() => fetch('api/status'))
   expect(asked).toEqual([ids[9]])
   await play(page, [{ finger: 1, at: to, does: 'up', after: 200 }])
   await expect.poll(() => asked.toSorted()).toEqual(ids.slice(7, 12).toSorted())
@@ -554,11 +560,15 @@ test('those beside the photo it stays at are not read, though they are there fro
   await centers(page, photos[3])
   await settled(page)
   const [x, y] = await spotOf(page, 0)
+  // On a slow machine those beside it may have been asked for as well, and are told of by now
+  await page.evaluate(() => fetch('api/status'))
+  asked.length = 0
   await play(page, go([x, y], [x - pitch, y]))
   await expect.poll(() => asked).toContain(ids[4])
   asked.length = 0
   come()
   await expect.poll(async () => (await middle(page)).long).toBe(large)
+  await page.evaluate(() => fetch('api/status'))
   expect(asked).toEqual([])
   await play(page, [{ finger: 1, at: [x - pitch, y], does: 'up', after: 200 }])
   await expect.poll(() => asked.length).toBe(4)

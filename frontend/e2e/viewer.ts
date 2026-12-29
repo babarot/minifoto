@@ -24,9 +24,16 @@ export async function openList(page: Page) {
   return inList(page)
 }
 
-/** Waits until nothing in the photo moves. */
-export const rest = (page: Page) =>
-  expect.poll(() => viewer(page).evaluate((e) => e.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition)).length)).toBe(0)
+/**
+ * Waits until nothing in the photo moves, and it is seen where it rests: WebKit
+ * on Linux gives its old place from the end of the motion to the next frame.
+ */
+export async function rest(page: Page) {
+  await expect.poll(() => viewer(page).evaluate((e) => e.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition)).length)).toBe(0)
+  await page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+  })
+}
 
 /** Presses a photo of the list by its place in the page, and waits until it is open and rests. */
 export async function openPhoto(page: Page, at: number) {

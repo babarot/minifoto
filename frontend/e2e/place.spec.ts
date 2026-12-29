@@ -42,6 +42,7 @@ test('back in a window of another width, it is still that photo', async ({ page,
 test('left at the top, it is at the top again', async ({ page, words }) => {
   await open(page)
   await page.getByRole('link', { name: words.collections }).click()
+  await expect(region(page)).toHaveCount(0)
   await page.getByRole('link', { name: words.library }).click()
   await ready(page)
   expect(await region(page).evaluate((e) => e.scrollTop)).toBe(0)
@@ -58,6 +59,7 @@ test('the tab of the library goes to the top when that is open already', async (
   // It did not only go there once, and does not when the page is opened by it
   const name = await scrollToRow(page, 2000)
   await page.getByRole('link', { name: words.collections }).click()
+  await expect(region(page)).toHaveCount(0)
   await page.getByRole('link', { name: words.library }).click()
   await ready(page)
   await expect.poll(() => below(page, name)).toBe(0)

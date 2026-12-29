@@ -183,7 +183,8 @@ test('opened by its URL, it leads to the list, where the photo is', async ({ pag
   const other = await context.newPage()
   await other.goto(url)
   await isOpen(other)
-  expect(await viewer(other).getAttribute('aria-label')).toBe(name)
+  // It fills the screen before it is known which one it is
+  await expect(viewer(other)).toHaveAttribute('aria-label', name ?? '')
   await other.keyboard.press('Escape')
   await isClosed(other)
   const found = await other.evaluate(() => ({ name: document.activeElement?.ariaLabel ?? '', top: document.activeElement?.getBoundingClientRect().top ?? -1 }))
