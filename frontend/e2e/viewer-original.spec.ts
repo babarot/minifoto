@@ -45,13 +45,37 @@ async function holdFiles(page: Page) {
   return given
 }
 
-test('zoomed, a photo gets all its pixels, in the same place and over what was there', async ({ page }) => {
-  let go = () => {}
-  const isLetGo = new Promise<void>((done) => (go = done))
-  await page.route(files, async (route) => {
-    await isLetGo
-    await route.continue()
+/** Waits until a file has come, for which a slow server may take longer than for all that follows. */
+const hasCome = (page: Page) => page.waitForEvent('requestfinished', (request) => request.url().endsWith('/original'))
+
+/**
+ * Has the page not get to the end of a file until what this gives is called,
+ * which waits for the file. The answers are not held themselves: one that does
+ * not begin is given up after ten seconds, and a slow machine may take as long
+ * to get to the end of a test.
+ */
+async function holdEnds(page: Page) {
+  await page.addInitScript(() => {
+    let come = () => {}
+    let go = () => {}
+    const isThere = new Promise<void>((done) => (come = done))
+    const isLetGo = new Promise<void>((done) => (go = done))
+    Object.assign(window, { letGo: () => isThere.then(go) })
+    const { blob } = Response.prototype
+    Response.prototype.blob = async function (this: Response) {
+      const file = await blob.call(this)
+      if (this.url.endsWith('/original')) {
+        come()
+        await isLetGo
+      }
+      return file
+    }
   })
+  return () => page.evaluate(() => (window as unknown as { letGo: () => Promise<void> }).letGo())
+}
+
+test('zoomed, a photo gets all its pixels, in the same place and over what was there', async ({ page }) => {
+  const go = await holdEnds(page)
   const { read } = await openSharp(page)
   expect(read).toEqual([])
   // Not while the fingers are still at it
@@ -63,7 +87,7 @@ test('zoomed, a photo gets all its pixels, in the same place and over what was t
   await expect.poll(() => read.length).toBe(1)
   const before = await seen(page)
   expect(await longest(page)).toBe(large)
-  go()
+  await go()
   const { width, height } = await infoOf(page)
   await expect.poll(() => longest(page)).toBe(Math.max(width, height))
   expect(await seen(page)).toEqual(before)
@@ -185,7 +209,9 @@ test('it is given up as well when its answer has begun', async ({ page, context,
 
 test('nobody looks at a page that is hidden, and it is read again after that', async ({ page }) => {
   const { read } = await openSharp(page)
+  const first = hasCome(page)
   await zoom(page)
+  await first
   await expect.poll(() => longest(page)).toBeGreaterThan(large)
   const turn = (state: string) =>
     page.evaluate((now) => {
@@ -194,7 +220,9 @@ test('nobody looks at a page that is hidden, and it is read again after that', a
     }, state)
   await turn('hidden')
   expect(await longest(page)).toBe(large)
+  const second = hasCome(page)
   await turn('visible')
+  await second
   await expect.poll(() => longest(page)).toBeGreaterThan(large)
   expect(read).toHaveLength(2)
   expect((await seen(page)).scale).toBeGreaterThan(2)
@@ -209,16 +237,7 @@ async function pressSave(page: Page, name: string) {
 }
 
 test('a zoomed photo is saved while its file is still read to be shown, which goes on', async ({ page, words }) => {
-  const given: string[] = []
-  page.on('requestfailed', (request) => {
-    if (request.url().endsWith('/original')) given.push(request.url())
-  })
-  let go = () => {}
-  const isLetGo = new Promise<void>((done) => (go = done))
-  await page.route(files, async (route) => {
-    await isLetGo
-    await route.continue()
-  })
+  const go = await holdEnds(page)
   const { read } = await openSharp(page)
   await zoom(page)
   await expect.poll(() => read.length).toBe(1)
@@ -227,8 +246,8 @@ test('a zoomed photo is saved while its file is still read to be shown, which go
   await pressSave(page, words.save)
   expect(await (await saved).failure()).toBeNull()
   expect((await seen(page)).scale).toBeCloseTo(scale)
-  expect(given).toEqual([])
-  go()
+  expect(await longest(page)).toBe(large)
+  await go()
   await expect.poll(() => longest(page)).toBeGreaterThan(large)
   expect(read).toHaveLength(1)
 })
@@ -294,19 +313,14 @@ test('the photos beside it wait for it', async ({ page }) => {
     waiting.add(url)
   })
   page.on('requestfailed', (request) => waiting.delete(request.url()))
-  let go = () => {}
-  const isLetGo = new Promise<void>((done) => (go = done))
-  await page.route(files, async (route) => {
-    await isLetGo
-    await route.continue()
-  })
+  const go = await holdEnds(page)
   const { read } = await openSharp(page)
   await expect.poll(() => waiting.size).toBeGreaterThan(0)
   await zoom(page)
   await expect.poll(() => read.length).toBe(1)
   // Well before they would be given up for taking too long, which is after four seconds
   await expect.poll(() => waiting.size, { timeout: 2000 }).toBe(0)
-  go()
+  await go()
   await expect.poll(() => longest(page)).toBeGreaterThan(large)
   await expect.poll(() => waiting.size).toBeGreaterThan(0)
 })

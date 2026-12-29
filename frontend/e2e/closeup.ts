@@ -109,7 +109,7 @@ export const infoOf = (page: Page) =>
 
 /**
  * Has the page note what it has taken in: the answers it has read as JSON, by
- * the end of their address, and each picture it has drawn or could not draw. A
+ * the photo and what was asked of it, and each picture it has drawn or could not draw. A
  * test hears of an answer when it is there, which a slow page has not read yet.
  */
 const noteTaken = (page: Page) =>
@@ -118,11 +118,9 @@ const noteTaken = (page: Page) =>
     Object.assign(window, { taken })
     const { json } = Response.prototype
     Response.prototype.json = async function (this: Response) {
-      try {
-        return (await json.call(this)) as unknown
-      } finally {
-        taken.push(this.url.split('/').at(-1) ?? '')
-      }
+      const found: unknown = await json.call(this)
+      taken.push(this.url.split('/').slice(-2).join('/'))
+      return found
     }
     const { decode } = HTMLImageElement.prototype
     HTMLImageElement.prototype.decode = async function (this: HTMLImageElement) {
@@ -136,9 +134,16 @@ const noteTaken = (page: Page) =>
     }
   })
 
-/** Waits until the page has taken that in since the photo was opened by openOf. */
+/** Waits until the page has taken that in of the photo that is open, since openOf opened it. */
 export const taken = (page: Page, what: 'info' | 'original' | 'not drawn') =>
-  expect.poll(() => page.evaluate(() => (window as unknown as { taken: string[] }).taken)).toContain(what)
+  expect
+    .poll(() =>
+      page.evaluate((one) => {
+        const { taken: all } = window as unknown as { taken: string[] }
+        return all.includes(one === 'not drawn' ? one : `${location.pathname.split('/').at(-1)}/${one}`)
+      }, what),
+    )
+    .toBe(true)
 
 /** The index of the first photo in the list whose file is of a type. A JPEG is 4000 pixels wide, and wider than high. */
 const find = (page: Page, type: string) =>
@@ -161,17 +166,13 @@ export async function openOf(page: Page, type: string) {
   await noteTaken(page)
   const photos = await openList(page)
   const at = await find(page, type)
-  const forget = () =>
-    page.evaluate(() => {
-      ;(window as unknown as { taken: string[] }).taken.length = 0
-    })
-  await forget()
+  // It was read there as well
+  await page.evaluate(() => {
+    ;(window as unknown as { taken: string[] }).taken.length = 0
+  })
   await region(page).getByRole('button').nth(Math.min(at, photos.length - 1)).click()
   await isOpen(page)
-  for (let i = photos.length - 1; i < at; i++) {
-    await forget()
-    await page.keyboard.press('ArrowRight')
-  }
+  for (let i = photos.length - 1; i < at; i++) await page.keyboard.press('ArrowRight')
   await isOpen(page)
   if (!type.startsWith('video/')) await taken(page, 'info')
   return { photos, at }
