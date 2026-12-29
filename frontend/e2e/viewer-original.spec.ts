@@ -189,8 +189,12 @@ test('it is given up as well when its answer has begun', async ({ page, context,
   const cdp = await context.newCDPSession(page)
   await cdp.send('Network.enable')
   let id = ''
-  cdp.on('Network.responseReceived', ({ requestId, response }) => {
-    if (response.url.endsWith('/original')) id = requestId
+  const hasBegun = new Promise<void>((done) => {
+    cdp.on('Network.responseReceived', ({ requestId, response }) => {
+      if (!response.url.endsWith('/original')) return
+      id = requestId
+      done()
+    })
   })
   cdp.on('Network.loadingFailed', ({ requestId, canceled }) => {
     if (requestId === id && canceled) ended.push('given up')
@@ -198,10 +202,10 @@ test('it is given up as well when its answer has begun', async ({ page, context,
   cdp.on('Network.loadingFinished', ({ requestId }) => {
     if (requestId === id) ended.push('read')
   })
-  // The whole of it would take ten seconds
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 20_000, uploadThroughput: -1 })
+  // The whole of it would take longer than the test may
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 5_000, uploadThroughput: -1 })
   await zoom(page)
-  await expect.poll(() => id).toBeTruthy()
+  await hasBegun
   expect(ended).toEqual([])
   await play(page, twoPresses(centerOf(page)))
   await expect.poll(() => ended).toEqual(['given up'])
