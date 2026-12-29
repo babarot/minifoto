@@ -8,6 +8,7 @@ import { connect, createServer as createSilentServer } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
+import type { Writable } from 'node:stream'
 import { afterAll, describe, expect, test } from 'vitest'
 import { portsOf } from './registry.ts'
 
@@ -23,19 +24,20 @@ const all = realpathSync(mkdtempSync('/tmp/mf-dev-'))
 
 // Removes the directory however the tests end, also when they are killed: its
 // standard input ends then. Once more later on, when the environments that a
-// failed test left have ended too
-const cleaner = spawn(
+// failed test left have ended too, and then it ends as well
+const clean = `const clean = () => { try { require('fs').rmSync(process.argv[1], { recursive: true, force: true, maxRetries: 5 }) } catch {} }
+  process.stdin.resume().on('end', () => { clean(); setTimeout(clean, 8000) })`
+// Whoever kills the tests may kill their children too. This one starts it and
+// ends at once, so that it is the child of none of them
+const starter = spawn(
   process.execPath,
-  [
-    '-e',
-    `const clean = () => require('fs').rmSync(process.argv[1], { recursive: true, force: true, maxRetries: 5 })
-    process.stdin.resume().on('end', () => { clean(); setTimeout(clean, 8000) })`,
-    all,
-  ],
-  { stdio: ['pipe', 'ignore', 'ignore'], detached: true },
+  ['-e', `require('child_process').spawn(process.execPath, ['-e', ...process.argv.slice(1)], { stdio: [3, 'ignore', 'ignore'], detached: true }).unref()`, clean, all],
+  // Not its standard input, which Node closes when the starter ends
+  { stdio: ['ignore', 'ignore', 'inherit', 'pipe'] },
 )
-cleaner.unref()
-afterAll(() => void cleaner.stdin.end())
+const alive = starter.stdio[3] as Writable
+await once(starter, 'exit')
+afterAll(() => void alive.end())
 
 const base = '/made-up-token/'
 
