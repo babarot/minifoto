@@ -3,7 +3,7 @@
 A photo app for a family, in front of [Immich](https://immich.app). Immich keeps the photos, and minifoto is for looking at them and putting them in order: a web UI in TypeScript and React, and a small Go server, built into one binary.
 
 > [!NOTE]
-> It cannot be used yet, and there is no release. The UI shows the library: all photos by date, in more or fewer columns, as squares or in their own shape. It cannot open a photo so far, and all there is of the collections is a map without photos.
+> It cannot be used yet, and there is no release. The UI shows the library: all photos by date, in more or fewer columns, as squares or in their own shape. A photo opens as large as the screen, where one goes on to the next, zooms in, plays a video, and saves the file to the device. It changes nothing yet: there is no way to select photos, to put them into albums or to delete them. All there is of the collections is a map without photos.
 
 ## Development
 
