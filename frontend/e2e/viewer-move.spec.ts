@@ -1,9 +1,10 @@
-import { centerOf, play, settled } from './closeup'
-import { expect, test } from './fixture'
+import { centerOf, lift, play, settled } from './closeup'
+import { expect, leaveOut, test } from './fixture'
 import { region, scrollTo } from './library'
 import { named } from './named'
 import { send, wheel } from './pinch'
-import { allLarge, drag, inList, inURL, isClosed, large, middle, openList, openPhoto, rest, rowAt, shows, slowRow, stopRow, viewer } from './viewer'
+import { spotOf } from './strip'
+import { allLarge, drag, inList, inURL, isClosed, isOpen, large, middle, openList, openPhoto, rest, rowAt, shows, slowRow, stopRow, viewer } from './viewer'
 
 // From one photo to the next.
 
@@ -73,6 +74,70 @@ test('it goes on into the next month', async ({ page }) => {
   }
   await expect.poll(month).not.toBe(from)
   await expect.poll(async () => (await middle(page)).long).toBe(large)
+})
+
+test('gone on into a month that cannot be read, it says so until it can', async ({ page, words, problems }) => {
+  // With every failure it waits longer before it asks again, up to 30 seconds
+  test.setTimeout(90_000)
+  await openList(page)
+  await openPhoto(page, 0)
+  const [own = '', first = ''] = (await inURL(page))?.split('/') ?? []
+  const last = await page.evaluate(async (name) => {
+    const { months } = (await (await fetch('api/view/library')).json()) as { months: { month: string; version: string }[] }
+    const version = months.find(({ month }) => month === name)?.version
+    return ((await (await fetch(`api/view/library/${name}?v=${version}`)).json()) as { ids: string[] }).ids.at(-1) ?? ''
+  }, own)
+  let state: 'held' | 'broken' | 'back' = 'held'
+  let failed = 0
+  const waiting: (() => void)[] = []
+  await page.route('**/api/view/library/*', async (route) => {
+    if (route.request().url().includes(`/${own}?`)) return route.continue()
+    if (state === 'held') await new Promise<void>((done) => waiting.push(done))
+    if (state === 'back') return route.continue()
+    failed++
+    return route.abort()
+  })
+  await page.goto(page.url().replace(first, last))
+  await isOpen(page)
+  await expect.poll(async () => (await middle(page)).long).toBe(large)
+  const label = () => viewer(page).getAttribute('aria-label')
+  await page.keyboard.press('ArrowRight')
+  await rest(page)
+  expect(await label()).toBe(words.photo)
+  const status = viewer(page).getByRole('status')
+  // It is only on its way so far
+  await expect.poll(() => waiting.length).toBeGreaterThan(0)
+  await expect(status).toBeEmpty()
+  state = 'broken'
+  for (const goOn of waiting) goOn()
+  await expect(status).toHaveText(words.cannotLoadPhotos, { timeout: 20_000 })
+  await expect(status).toBeInViewport({ ratio: 1 })
+  // One failure may be nothing
+  expect(failed).toBeGreaterThanOrEqual(3)
+  // Not over the photos of the list
+  const [x, y] = centerOf(page)
+  await play(page, [
+    { finger: 1, at: [x, y], does: 'down', after: 600 },
+    ...[20, 40, 60].map((by) => ({ finger: 1, at: [x, y + by] as [number, number], does: 'move' as const })),
+  ])
+  await expect(status).toBeHidden()
+  await play(page, [{ finger: 1, at: [x, y], does: 'move', after: 300 }, ...lift([x, y])])
+  await expect(status).toBeVisible()
+  // Nor while the strip runs through others that are as unknown
+  const [left, top] = await spotOf(page, 0)
+  await play(page, [
+    { finger: 1, at: [left, top], does: 'down', after: 600 },
+    ...[20, 40, 60].map((by) => ({ finger: 1, at: [left - by, top] as [number, number], does: 'move' as const })),
+  ])
+  await expect(status).toBeEmpty()
+  await play(page, [{ finger: 1, at: [left - 60, top], does: 'up', after: 300 }])
+  await expect(status).toHaveText(words.cannotLoadPhotos)
+  // It asks again by itself
+  state = 'back'
+  await expect.poll(label, { timeout: 35_000 }).not.toBe(words.photo)
+  await expect(status).not.toHaveText(words.cannotLoadPhotos)
+  await expect.poll(async () => (await middle(page)).long).toBe(large)
+  leaveOut(problems, 'console: Failed to load resource: net::ERR_FAILED')
 })
 
 test('the photos beside it are sharp as soon as they are gone to', async ({ page }) => {

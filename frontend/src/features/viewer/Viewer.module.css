@@ -246,6 +246,11 @@
   pointer-events: none;
 }
 
+/* Pulled down, the photo has the list behind it, whose photos would be under the words */
+.viewer:not([data-solid='true']) .message {
+  visibility: hidden;
+}
+
 .message[data-waits='true'] {
   animation: appear 0s var(--time-patience) backwards;
 }

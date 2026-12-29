@@ -337,7 +337,9 @@ export function createTrack({ dialog, ground, row, chrome, strip: small }: Parts
     tellCurrent()
     const { trouble } = view.state()
     if (phase === 'closed') return tell(nothing)
-    const message = !target ? undefined : find(view, target) === 'missing' ? 'missing' : trouble ? 'trouble' : 'loading'
+    // Gone on to one that cannot be read. While the strip runs it is only passed
+    const isUnread = phase === 'open' && !photo && !isRunning
+    const message = !target ? (isUnread && trouble ? 'trouble' : undefined) : find(view, target) === 'missing' ? 'missing' : trouble ? 'trouble' : 'loading'
     const has = (by: number) => target === undefined && besideOf(place, by, countNow()) !== undefined
     tell({ photo, message, hasBefore: has(-1), hasAfter: has(1), hasMoved, isRunning })
   }
