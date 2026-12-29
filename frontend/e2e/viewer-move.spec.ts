@@ -151,7 +151,9 @@ test('gone on faster than the months come, the buttons stay and keep the focus',
   await next.evaluate(async (e, unknown) => {
     for (let i = 0; i < 400 && e.closest('dialog')?.ariaLabel !== unknown; i++) {
       ;(e as HTMLElement).click()
-      await new Promise(requestAnimationFrame)
+      // Each is drawn by React, but only some by the browser: WebKit on Linux
+      // has about ten frames in a second
+      await (i % 4 === 3 ? new Promise(requestAnimationFrame) : Promise.resolve())
     }
   }, words.photo)
   expect(await label()).toBe(words.photo)
