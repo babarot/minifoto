@@ -299,8 +299,7 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
 
   /** Tells of the photo that has come to the middle, unless it only goes to where it was told to. */
   function pass(isRushing: boolean) {
-    // When all photos are gone the one that was there stays
-    if (countNow() === 0 || (!finger && pace !== paces.throw)) return
+    if (!finger && pace !== paces.throw) return
     const index = Math.min(countNow() - 1, Math.max(0, Math.round(at)))
     if (index !== said) {
       isRunning = true
@@ -340,7 +339,8 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
   function letGo() {
     isTaken = false
     if (!finger && !isRunning && !isStopping && !isThrown()) return
-    if (finger) {
+    // Hidden, it has come to the photo that is looked at, whatever the list has there now
+    if (finger && width > 0) {
       // It may have moved since the last frame
       at = held(finger.wanted, countNow())
       draw()
@@ -474,6 +474,8 @@ export function createStrip(element: HTMLElement, dialog: HTMLElement, view: Pho
       at += by
       said = next
       to = isRunning || finger ? Math.min(countNow() - 1, Math.max(0, Math.round(to + by))) : next
+      // A throw that has brought no photo yet is over with that: there may be none to come to
+      if (!isRunning && !finger) pace = paces.step
       if (!finger) return
       finger.from += by
       finger.wanted += by

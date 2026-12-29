@@ -702,28 +702,78 @@ test('photos that come while it is dragged leave the finger at its own', async (
   await centers(page, photos[7])
 })
 
-test('when all photos go while it is dragged, the one that was there stays as long as it is looked at', async ({ page }) => {
-  const photos = await openList(page)
-  await openPhoto(page, 2)
-  await centers(page, photos[2])
-  await settled(page)
-  await leaveNone(page)
-  let come = () => {}
-  const held = new Promise<void>((done) => (come = done))
-  await page.route('**/api/view/library', async (route) => {
-    await held
-    await route.fallback()
+for (const [what, leave] of [
+  ['all photos go', leaveNone],
+  ['it goes, and all others but one', leaveOne],
+] as const) {
+  test(`when ${what} while it is dragged, the one that was there stays as long as it is looked at`, async ({ page }) => {
+    const photos = await openList(page)
+    await openPhoto(page, 2)
+    await centers(page, photos[2])
+    await settled(page)
+    await leave(page)
+    let come = () => {}
+    const held = new Promise<void>((done) => (come = done))
+    await page.route('**/api/view/library', async (route) => {
+      await held
+      await route.fallback()
+    })
+    await comeBack(page)
+    const [x, y] = await spotOf(page, 0)
+    await play(page, go([x, y], [x - 3 * pitch, y]))
+    await expect.poll(async () => (await middle(page)).color).toBe(photos[5]?.color)
+    come()
+    await expect(strip(page)).toBeHidden()
+    await play(page, [{ finger: 1, at: [x - 5 * pitch, y], does: 'move' }, { finger: 1, at: [x - 5 * pitch, y], does: 'up' }])
+    await shows(page, photos[5])
+    await page.keyboard.press('Escape')
+    await expect(viewer(page)).toHaveCount(0)
   })
+}
+
+test('when the photo goes from the list right after a throw, it stays, and can be saved', async ({ page, words }) => {
+  // Once told to, the page takes in a month when the finger goes up, before the strip has moved
+  await page.addInitScript(() => {
+    const { json } = Response.prototype
+    const isUp = new Promise((done) => window.addEventListener('touchend', done, { once: true }))
+    Response.prototype.json = async function (this: Response) {
+      const found: unknown = await json.call(this)
+      const { dataset } = document.documentElement
+      if (dataset['holds'] && /library\/[^/]+\?v=/.test(this.url)) {
+        dataset['held'] = 'true'
+        await isUp
+      }
+      return found
+    }
+  })
+  await add(page, 2)
+  const photos = await openList(page)
+  await openPhoto(page, 1)
+  await centers(page, photos[1])
+  await settled(page)
+  await page.unroute('**/api/view/library')
+  await page.evaluate(() => void (document.documentElement.dataset['holds'] = 'true'))
   await comeBack(page)
+  await expect(page.locator('html[data-held]')).toHaveCount(1)
   const [x, y] = await spotOf(page, 0)
-  await play(page, go([x, y], [x - 3 * pitch, y]))
-  await expect.poll(async () => (await middle(page)).color).toBe(photos[5]?.color)
-  come()
-  await expect(strip(page)).toBeHidden()
-  await play(page, [{ finger: 1, at: [x - 5 * pitch, y], does: 'move' }, { finger: 1, at: [x - 5 * pitch, y], does: 'up' }])
-  await shows(page, photos[5])
-  await page.keyboard.press('Escape')
-  await expect(viewer(page)).toHaveCount(0)
+  // So short that the photo is still the same when it is let go of
+  await play(page, [
+    { finger: 1, at: [x, y], does: 'down', after: 600 },
+    { finger: 1, at: [x - 10, y], does: 'move', after: 20 },
+    { finger: 1, at: [x - 12, y], does: 'move', after: 5 },
+    { finger: 1, at: [x - 12, y], does: 'up', after: 0 },
+  ])
+  await expect(page.locator('[role=region]')).toHaveAttribute('aria-label', words.photoCount(420))
+  // It comes to rest between two photos, where it was
+  await expect.poll(async () => Math.round((await smalls(page))[0]?.x ?? 0)).toBe(19)
+  await shows(page, photos[1])
+  const saved = page.waitForRequest(/\/ffffffff-[^/]+\/download/)
+  await viewer(page).getByRole('button', { name: words.save, exact: true }).click()
+  await saved
+  // And the next one can be gone to
+  await page.keyboard.press('ArrowRight')
+  await shows(page, photos[2])
+  await centers(page, photos[2])
 })
 
 test('a video goes on when the strip is only touched, and begins once the strip has come to it', async ({ page, words }) => {
