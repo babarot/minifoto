@@ -45,6 +45,9 @@ export type Video = {
   forget(): void
 }
 
+/** How long a video may take to be where it was taken to, in milliseconds. After that it is wherever it says. */
+const arrival = 1000
+
 /** The one that plays. gone ends all that is still to come of it. */
 type One = { element: HTMLVideoElement; gone: AbortController }
 
@@ -59,6 +62,8 @@ export function createVideo(ask: Ask, clock: Clock): Video {
   let isHeld = false
   /** The place to go to once the way to the last one is over. */
   let wanted: number | undefined
+  /** The place it was taken to last, until it is there, and when that no longer counts. */
+  let going: { to: number; until: number } | undefined
   let stopStaying: (() => void) | undefined
   let stopWaiting: (() => void) | undefined
   let asking: AbortController | undefined
@@ -124,11 +129,28 @@ export function createVideo(ask: Ask, clock: Clock): Video {
     })
   }
 
+  function go(element: HTMLVideoElement, to: number) {
+    going = { to, until: clock.now() + arrival }
+    element.currentTime = to
+  }
+
+  /**
+   * Where it is, or nothing while it is on its way. A browser may still tell of
+   * the old place then, also once it says that it is no longer seeking.
+   */
+  function placeOf(element: HTMLVideoElement): number | undefined {
+    if (element.seeking || element.readyState === 0) return undefined
+    const at = element.currentTime
+    if (going && clock.now() < going.until && (at < going.to - 0.1 || at > going.to + arrival / 1000)) return undefined
+    going = undefined
+    return at
+  }
+
   function listen(it: One) {
     const { element, gone } = it
     const on = (name: keyof HTMLMediaElementEventMap, run: () => void) => element.addEventListener(name, run, { signal: gone.signal })
     on('loadedmetadata', () => {
-      if (now && now.at > 0) element.currentTime = now.at
+      if (now && now.at > 0) go(element, now.at)
     })
     on('durationchange', () => {
       if (Number.isFinite(element.duration) && element.duration > 0) tell({ length: element.duration })
@@ -142,13 +164,15 @@ export function createVideo(ask: Ask, clock: Clock): Video {
       if (!isHeld) wait()
     })
     on('timeupdate', () => {
-      if (isHeld || element.seeking || element.readyState === 0) return
-      if (!element.paused && element.currentTime !== now?.at) waitNoMore()
-      tell({ at: element.currentTime })
+      const at = isHeld ? undefined : placeOf(element)
+      if (at === undefined) return
+      if (!element.paused && at !== now?.at) waitNoMore()
+      tell({ at })
     })
     on('seeked', () => {
+      going = undefined
       if (wanted === undefined) return
-      element.currentTime = wanted
+      go(element, wanted)
       wanted = undefined
     })
     // The phone or the headphones may stop it too. These are told of late, so
@@ -188,6 +212,7 @@ export function createVideo(ask: Ask, clock: Clock): Video {
     waitNoMore()
     isHeld = false
     wanted = undefined
+    going = undefined
     if (!one) return
     const { element, gone } = one
     one = undefined
@@ -282,7 +307,8 @@ export function createVideo(ask: Ask, clock: Clock): Video {
         element.pause()
         // The browser tells of the time later, and a key may move the slider before.
         // One that has not begun may not have been taken to its place yet
-        if (!element.seeking && element.dataset['seen']) tell({ at: element.currentTime })
+        const at = element.dataset['seen'] && placeOf(element)
+        if (typeof at === 'number') tell({ at })
         return
       }
       tell({ isOn: true, trouble: undefined })
@@ -298,7 +324,7 @@ export function createVideo(ask: Ask, clock: Clock): Video {
       if (!one || one.element.readyState === 0) return
       // Not every place a finger passes is read
       if (one.element.seeking) wanted = at
-      else one.element.currentTime = at
+      else go(one.element, at)
     },
     hold() {
       const it = one

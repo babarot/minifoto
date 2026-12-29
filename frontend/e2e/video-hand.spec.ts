@@ -14,6 +14,27 @@ test('paused and played by its button', async ({ page, words }) => {
   await goesOn(page)
 })
 
+test('taken to another place, the slider does not go back while the browser still tells of the old one', async ({ page, words }) => {
+  await openVideo(page, words)
+  await goesOn(page)
+  const after = await viewer(page).evaluate(async (e) => {
+    const [film, slider] = [e.querySelector('video') as HTMLVideoElement, e.querySelector('input') as HTMLInputElement]
+    // As WebKit on Linux has it: no longer seeking, and not there yet
+    const { set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime') as { set(to: number): void }
+    Object.defineProperty(film, 'currentTime', { configurable: true, get: () => 0.2, set })
+    Object.defineProperty(film, 'seeking', { configurable: true, get: () => false })
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(slider, '3')
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    film.dispatchEvent(new Event('timeupdate'))
+    await Promise.resolve()
+    const { value } = slider
+    for (const name of ['currentTime', 'seeking']) Reflect.deleteProperty(film, name)
+    return Number(value)
+  })
+  expect(after).toBe(3)
+  await expect.poll(async () => Number(await viewer(page).getByRole('slider').inputValue())).toBeGreaterThan(3)
+})
+
 test('once it is paused the slider is where it is, before the browser tells of it', async ({ page, words }) => {
   await page.addInitScript(() => window.addEventListener('timeupdate', (event) => event.stopImmediatePropagation(), { capture: true }))
   await openVideo(page, words)
