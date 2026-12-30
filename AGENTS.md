@@ -35,9 +35,9 @@ A photo app for a family: a web UI in TypeScript and React, in `frontend/`, and 
 ## Checking a change
 
 - `mise run test`, `mise run lint`, `mise run e2e` and `mise run vuln`.
-- `mise run e2e` builds the UI again, and the files the Go build embeds are gone meanwhile. In the same checkout, do not run it together with a check that builds Go.
+- `mise run e2e` and `mise run e2e:server` build the UI again, and the files the Go build embeds are gone meanwhile. In the same checkout, do not run either together with a check that builds Go.
 - The pages of `mise run dev` do not have the CSP of the product. Only `mise run e2e` finds what the CSP forbids.
-- Tests find elements by role and name. What has none, such as the strip, which is hidden from screen readers, is found by an attribute in one helper, and never by a class of our own. Do not use a stand-in for the DOM, and do not mock modules.
+- Tests find elements by role and name. What has none, such as the strip, which is hidden from screen readers, is found by an attribute, and never by a class of our own. Do not use a stand-in for the DOM, and do not mock modules.
 - CI is much slower than a Mac. A test waits for the very value it checks, not for the end of a motion or for an answer to have come.
 - Playwright run by itself tests the last build that succeeded, so see that `mise run e2e:server` succeeds first.
 - A browser test that makes something fail on purpose takes the errors it expects in the console off `problems` itself, and only those.
