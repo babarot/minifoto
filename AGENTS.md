@@ -29,7 +29,7 @@ A photo app for a family: a web UI in TypeScript and React, in `frontend/`, and 
 - The folders of `frontend/src` are layers: `app`, `pages`, `features`, `ui`, `grid`, `photos` and `stores`, then `api`, `messages` and `lib`. Each imports only from those after it. The table in `frontend/checks/layers.ts` holds them and what each may use, and `mise run test` checks it. A new folder or package goes into the table first.
 - `grid` and `photos` work without React, because React must not run on every scroll.
 - A value has one owner: `photos` the photos, TanStack Query everything else from the server, `stores` what only this browser knows, the URL what is open.
-- Colors, sizes and times are the variables in `frontend/src/ui/tokens.css`. The sizes the positions of the photos are made of are in `grid` instead, and the CSS does not repeat them.
+- Colors, and the sizes and times that CSS uses, are the variables in `frontend/src/ui/tokens.css`. What TypeScript computes places and motions from is beside that code, in `grid` and `features/viewer`, and the CSS does not repeat it.
 - Adding a dependency is the owner's decision. Ask first.
 
 ## Checking a change
@@ -37,6 +37,8 @@ A photo app for a family: a web UI in TypeScript and React, in `frontend/`, and 
 - `mise run test`, `mise run lint`, `mise run e2e` and `mise run vuln`.
 - `mise run e2e` builds the UI again, and the files the Go build embeds are gone meanwhile. In the same checkout, do not run it together with a check that builds Go.
 - The pages of `mise run dev` do not have the CSP of the product. Only `mise run e2e` finds what the CSP forbids.
-- Tests find elements by role and name, not by class. Do not use a stand-in for the DOM, and do not mock modules.
+- Tests find elements by role and name. What has none, such as the strip, which is hidden from screen readers, is found by an attribute in one helper, and never by a class of our own. Do not use a stand-in for the DOM, and do not mock modules.
+- CI is much slower than a Mac. A test waits for the very value it checks, not for the end of a motion or for an answer to have come.
+- Playwright run by itself tests the last build that succeeded, so see that `mise run e2e:server` succeeds first.
 - A browser test that makes something fail on purpose takes the errors it expects in the console off `problems` itself, and only those.
 - A build in a `git worktree` has no commit in `--version`. To see it, build in an ordinary clone.
